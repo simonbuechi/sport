@@ -85,6 +85,7 @@ export interface ExerciseSet {
     rpe?: number;
     rir?: number;
     notes?: string;
+    completed?: boolean; // Transient UI-only flag during active workout drafts (not persisted to Firestore)
 }
 
 export interface WorkoutExercise {

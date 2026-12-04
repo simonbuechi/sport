@@ -3,11 +3,16 @@ import Box from '@mui/material/Box';
 import TextField from '@mui/material/TextField';
 import Grid from '@mui/material/Grid';
 import IconButton from '@mui/material/IconButton';
+import Chip from '@mui/material/Chip';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
+import { alpha } from '@mui/material/styles';
 import CloseIcon from '@mui/icons-material/Close';
 import CommentIcon from '@mui/icons-material/Comment';
 import CommentOutlinedIcon from '@mui/icons-material/ModeCommentOutlined';
+import CheckCircleIcon from '@mui/icons-material/CheckCircle';
+import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutlined';
+import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import { useTranslation } from 'react-i18next';
 import { useUserProfile } from '../../hooks/useUserProfile';
 import { calculateExertionValues, getDisplayedExertion, formatExertionLabel } from '../../utils/exertionUtils';
@@ -37,12 +42,18 @@ const WorkoutSetItem = ({
     const isExertionEnabled = Boolean(profile?.settings?.enableExertionTracking);
     const exertionMode = profile?.settings?.exertionMode ?? 'rpe';
 
-    // Local state for instant feedback while typing
     const [localWeight, setLocalWeight] = useState<string>(set.weight?.toString() ?? '');
     const [localReps, setLocalReps] = useState<string>(set.reps?.toString() ?? '');
     const [localExertion, setLocalExertion] = useState<string>(
         getDisplayedExertion(set, exertionMode)?.toString() ?? ''
     );
+
+    const parseCurrentInputs = () => {
+        const weightNum = localWeight === '' || Number.isNaN(Number(localWeight)) ? undefined : Number(localWeight);
+        const repsNum = localReps === '' || Number.isNaN(Number(localReps)) ? undefined : Number(localReps);
+        const exertionNum = localExertion === '' || Number.isNaN(Number(localExertion)) ? undefined : Number(localExertion);
+        return { weightNum, repsNum, exertionNum };
+    };
 
     // Sync local state to parent state with debounce
     useEffect(() => {
@@ -68,9 +79,9 @@ const WorkoutSetItem = ({
                 }
                 onUpdateSet(exerciseId, set.id, updates);
             }
-        }, 500);
+        }, 400);
         return () => { clearTimeout(timer); };
-    }, [localWeight, localReps, localExertion, exerciseId, set.id, set.weight, set.reps, set.rpe, set.rir, set, isExertionEnabled, exertionMode, onUpdateSet]);
+    }, [localWeight, localReps, localExertion, exerciseId, set, isExertionEnabled, exertionMode, onUpdateSet]);
 
     const [prevSet, setPrevSet] = useState({
         weight: set.weight,
@@ -100,17 +111,91 @@ const WorkoutSetItem = ({
         setLocalExertion(currentEx?.toString() ?? '');
     }
 
+    const handleToggleCompleted = () => {
+        const { weightNum, repsNum, exertionNum } = parseCurrentInputs();
+        const updates: Partial<ExerciseSet> = {
+            weight: weightNum,
+            reps: repsNum,
+            completed: !set.completed,
+        };
+        if (isExertionEnabled) {
+            const calculated = calculateExertionValues(exertionNum, exertionMode);
+            updates.rpe = calculated.rpe;
+            updates.rir = calculated.rir;
+        }
+        onUpdateSet(exerciseId, set.id, updates);
+    };
+
+    const handleApplyPreviousSet = () => {
+        if (!previousSet) return;
+        const nextWeightStr = previousSet.weight?.toString() ?? localWeight;
+        const nextRepsStr = previousSet.reps?.toString() ?? localReps;
+        const prevDisplayedExertion = getDisplayedExertion(previousSet, exertionMode);
+        const nextExertionStr = prevDisplayedExertion !== undefined ? String(prevDisplayedExertion) : localExertion;
+
+        setLocalWeight(nextWeightStr);
+        setLocalReps(nextRepsStr);
+        if (isExertionEnabled) {
+            setLocalExertion(nextExertionStr);
+        }
+
+        const updates: Partial<ExerciseSet> = {
+            weight: previousSet.weight ?? set.weight,
+            reps: previousSet.reps ?? set.reps,
+        };
+        if (isExertionEnabled && (previousSet.rpe !== undefined || previousSet.rir !== undefined)) {
+            updates.rpe = previousSet.rpe;
+            updates.rir = previousSet.rir;
+        }
+        onUpdateSet(exerciseId, set.id, updates);
+    };
+
+    const isDone = Boolean(set.completed);
+
+    const hasPreviousHint = Boolean(
+        previousSet && (previousSet.weight !== undefined || previousSet.reps !== undefined)
+    );
+
+    const previousHintText = previousSet
+        ? [
+            t('journal.lastSession'),
+            previousSet.weight !== undefined ? `${String(previousSet.weight)}${t('common.unitKg')}` : '',
+            previousSet.weight !== undefined && previousSet.reps !== undefined ? '×' : '',
+            previousSet.reps !== undefined ? `${String(previousSet.reps)} ${t('journal.reps')}` : '',
+            isExertionEnabled && formatExertionLabel(previousSet, exertionMode)
+                ? `(${formatExertionLabel(previousSet, exertionMode)})`
+                : '',
+        ].filter(Boolean).join(' ')
+        : '';
+
     return (
-        <Box>
-            <Grid container spacing={1} sx={{ alignItems: "center", mb: 1.5, flexWrap: "nowrap" }}>
-                <Grid size="auto" sx={{ minWidth: { xs: 20, sm: 24 } }}>
-                    <Typography variant="body2" color="text.secondary">{index + 1}</Typography>
+        <Box
+            sx={{
+                mb: 1,
+                px: { xs: 0.75, sm: 1 },
+                py: 0.5,
+                borderRadius: 1.5,
+                bgcolor: (theme) =>
+                    isDone
+                        ? alpha(theme.palette.success.main, theme.palette.mode === 'dark' ? 0.12 : 0.08)
+                        : 'transparent',
+                transition: 'background-color 0.18s ease',
+            }}
+        >
+            <Grid container spacing={1} sx={{ alignItems: 'center', flexWrap: 'nowrap' }}>
+                <Grid size="auto" sx={{ minWidth: { xs: 18, sm: 22 } }}>
+                    <Typography
+                        variant="body2"
+                        sx={{ color: isDone ? 'success.main' : 'text.secondary' }}
+                    >
+                        {index + 1}
+                    </Typography>
                 </Grid>
                 <Grid size={isExertionEnabled ? 3 : 4}>
                     <TextField
                         id={`weight-${set.id}`}
                         variant="standard"
-                        label={index === 0 ? t('journal.weight') : ""}
+                        label={index === 0 ? t('journal.weight') : ''}
                         placeholder={t('common.unitKg')}
                         type="number"
                         slotProps={{ htmlInput: { inputMode: 'decimal', step: 'any', min: 0 } }}
@@ -118,9 +203,9 @@ const WorkoutSetItem = ({
                         fullWidth
                         value={localWeight}
                         onChange={(e) => { setLocalWeight(e.target.value); }}
-                        sx={{ 
+                        sx={{
                             '& .MuiInputLabel-root': { display: index === 0 ? 'block' : 'none' },
-                            '& .MuiInputBase-input': { px: { xs: 0.75, sm: 1.5 } }
+                            '& .MuiInputBase-input': { px: { xs: 0.5, sm: 1 } }
                         }}
                     />
                 </Grid>
@@ -128,7 +213,7 @@ const WorkoutSetItem = ({
                     <TextField
                         id={`reps-${set.id}`}
                         variant="standard"
-                        label={index === 0 ? t('journal.reps') : ""}
+                        label={index === 0 ? t('journal.reps') : ''}
                         placeholder={t('journal.reps')}
                         type="number"
                         slotProps={{ htmlInput: { inputMode: 'numeric', min: 0 } }}
@@ -136,18 +221,18 @@ const WorkoutSetItem = ({
                         fullWidth
                         value={localReps}
                         onChange={(e) => { setLocalReps(e.target.value); }}
-                        sx={{ 
+                        sx={{
                             '& .MuiInputLabel-root': { display: index === 0 ? 'block' : 'none' },
-                            '& .MuiInputBase-input': { px: { xs: 0.75, sm: 1.5 } }
+                            '& .MuiInputBase-input': { px: { xs: 0.5, sm: 1 } }
                         }}
                     />
                 </Grid>
                 {isExertionEnabled && (
-                    <Grid size={3}>
+                    <Grid size={2.5}>
                         <TextField
                             id={`exertion-${set.id}`}
                             variant="standard"
-                            label={index === 0 ? (exertionMode === 'rpe' ? t('exertion.labelRpe') : t('exertion.labelRir')) : ""}
+                            label={index === 0 ? (exertionMode === 'rpe' ? t('exertion.labelRpe') : t('exertion.labelRir')) : ''}
                             placeholder={exertionMode === 'rpe' ? t('exertion.labelRpe') : t('exertion.labelRir')}
                             type="number"
                             slotProps={{ htmlInput: { inputMode: 'decimal', step: 0.5, min: 0, max: 10 } }}
@@ -157,42 +242,76 @@ const WorkoutSetItem = ({
                             onChange={(e) => { setLocalExertion(e.target.value); }}
                             sx={{
                                 '& .MuiInputLabel-root': { display: index === 0 ? 'block' : 'none' },
-                                '& .MuiInputBase-input': { px: { xs: 0.75, sm: 1.5 } }
+                                '& .MuiInputBase-input': { px: { xs: 0.5, sm: 1 } }
                             }}
                         />
                     </Grid>
                 )}
-                <Grid size="auto" sx={{ display: 'flex', gap: 0.5 }}>
+                <Grid size="auto" sx={{ display: 'flex', alignItems: 'center', gap: { xs: 0.25, sm: 0.5 }, ml: 'auto' }}>
+                    <Tooltip title={t('journal.markSetDone')} arrow>
+                        <IconButton
+                            size="small"
+                            onClick={handleToggleCompleted}
+                            color={isDone ? 'success' : 'default'}
+                            aria-label={t('journal.markSetDone')}
+                            sx={{ p: { xs: 0.5, sm: 0.75 } }}
+                        >
+                            {isDone ? (
+                                <CheckCircleIcon fontSize="small" />
+                            ) : (
+                                <CheckCircleOutlineIcon fontSize="small" sx={{ opacity: 0.55 }} />
+                            )}
+                        </IconButton>
+                    </Tooltip>
                     <Tooltip title={t('journal.addNotes')} arrow>
-                        <IconButton 
-                            size="small" 
+                        <IconButton
+                            size="small"
                             onClick={() => { onEditNotes(set.id); }}
-                            color={set.notes ? "primary" : "default"}
-                            sx={{ p: { xs: 0.5, sm: 1 } }}
+                            color={set.notes ? 'primary' : 'default'}
+                            sx={{ p: { xs: 0.5, sm: 0.75 } }}
                         >
                             {set.notes ? <CommentIcon fontSize="small" /> : <CommentOutlinedIcon fontSize="small" />}
                         </IconButton>
                     </Tooltip>
                     <Tooltip title={t('journal.removeSet')} arrow>
-                        <IconButton 
-                            size="small" 
-                            onClick={() => { onRemoveSet(exerciseId, set.id); }} 
+                        <IconButton
+                            size="small"
+                            onClick={() => { onRemoveSet(exerciseId, set.id); }}
                             color="error"
-                            sx={{ p: { xs: 0.5, sm: 1 } }}
+                            sx={{ p: { xs: 0.5, sm: 0.75 } }}
                         >
                             <CloseIcon fontSize="small" />
                         </IconButton>
                     </Tooltip>
                 </Grid>
             </Grid>
-            {previousSet && (previousSet.weight !== undefined || previousSet.reps !== undefined) && (
-                <Box sx={{ ml: 4, mt: -1.5, mb: 1, display: 'flex', gap: 1 }}>
-                    <Typography variant="caption" color="text.secondary" sx={{ fontStyle: 'italic' }}>
-                        {t('journal.lastSession')} {previousSet.weight !== undefined ? `${String(previousSet.weight)}${t('common.unitKg')}` : ''} 
-                        {previousSet.weight !== undefined && previousSet.reps !== undefined ? ' × ' : ''}
-                        {previousSet.reps !== undefined ? `${String(previousSet.reps)} ${t('journal.reps')}` : ''}
-                        {isExertionEnabled && formatExertionLabel(previousSet, exertionMode) ? ` (${formatExertionLabel(previousSet, exertionMode)})` : ''}
-                    </Typography>
+
+            {hasPreviousHint && (
+                <Box sx={{ ml: { xs: 2.5, sm: 3.5 }, mt: 0.5 }}>
+                    <Tooltip title={t('journal.applyLastSession')} arrow>
+                        <Chip
+                            size="small"
+                            variant="outlined"
+                            icon={<ContentCopyIcon sx={{ fontSize: '11px !important' }} />}
+                            label={previousHintText}
+                            onClick={handleApplyPreviousSet}
+                            sx={{
+                                height: 20,
+                                fontSize: '0.7rem',
+                                color: 'text.secondary',
+                                borderColor: 'divider',
+                                bgcolor: 'transparent',
+                                cursor: 'pointer',
+                                '& .MuiChip-label': { px: 0.75 },
+                                '& .MuiChip-icon': { ml: 0.5, color: 'text.secondary' },
+                                '&:hover': {
+                                    borderColor: 'primary.main',
+                                    color: 'primary.main',
+                                    '& .MuiChip-icon': { color: 'primary.main' },
+                                },
+                            }}
+                        />
+                    </Tooltip>
                 </Box>
             )}
         </Box>

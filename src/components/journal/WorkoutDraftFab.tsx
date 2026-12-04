@@ -10,6 +10,7 @@ import { getWorkoutDraftKey } from '../../hooks/useWorkoutForm';
 interface DraftData {
     exercises?: unknown[];
     comment?: string;
+    isSetupComplete?: boolean;
 }
 
 const subscribeDraftUpdates = (callback: () => void) => {
@@ -35,7 +36,7 @@ const WorkoutDraftFab = () => {
                 const draft = JSON.parse(draftStr) as DraftData;
                 const hasExercises = (draft.exercises?.length ?? 0) > 0;
                 const hasComment = (draft.comment?.trim() ?? '') !== '';
-                if (hasExercises || hasComment) return userKey;
+                if (hasExercises || hasComment || Boolean(draft.isSetupComplete)) return userKey;
             }
         } catch (e) {
             console.error('Error parsing workout draft', e);

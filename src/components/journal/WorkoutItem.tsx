@@ -13,6 +13,7 @@ import { useNavigate } from 'react-router-dom';
 import { formatWeight, parseLocalDate } from '../../utils/format';
 import { summarizeExerciseSets } from '../../utils/fitness';
 import { groupExercisesIntoBlocks, type SupersetGroup } from '../../utils/supersetUtils';
+import { formatPacePerKm, formatDurationSeconds } from '../../utils/cardioUtils';
 import { useTranslation } from 'react-i18next';
 import type { Workout, Exercise, WorkoutExercise } from '../../types';
 
@@ -39,27 +40,43 @@ const WorkoutItem = memo(forwardRef<HTMLDivElement, WorkoutItemProps>(({
         let totalSets = 0;
         let totalReps = 0;
         let totalVolume = 0;
+        let totalHoldSec = 0;
 
         for (const ex of entry.exercises) {
             totalSets += ex.sets.length;
             const summary = summarizeExerciseSets(ex.sets);
             totalReps += summary.totalReps;
             totalVolume += summary.totalVolume;
+            for (const s of ex.sets) {
+                if (s.durationSeconds) totalHoldSec += s.durationSeconds;
+            }
         }
 
-        return { numEx, totalSets, totalReps, totalVolume };
+        return { numEx, totalSets, totalReps, totalVolume, totalHoldSec };
     }, [entry.exercises]);
 
-    const bodyPartsSummary = useMemo(() => {
-        const bodyParts = entry.exercises.map(ex => {
-            const bp = exerciseMap[ex.exerciseId]?.bodypart;
-            return bp ? t(`bodyParts.${bp}`, { defaultValue: bp }) : null;
-        }).filter((p): p is string => Boolean(p));
-        const uniqueParts = Array.from(new Set(bodyParts));
-        const wholeBodyLabel = t('bodyParts.Whole Body', { defaultValue: 'Whole Body' });
-        const filteredParts = uniqueParts.length > 1 ? uniqueParts.filter(p => p !== wholeBodyLabel) : uniqueParts;
-        return filteredParts.length > 0 ? filteredParts.join(', ') : t('journal.workout');
-    }, [entry.exercises, exerciseMap, t]);
+    const headerSubtitle = useMemo(() => {
+        if (entry.title?.trim()) return entry.title.trim();
+        if (entry.exercises.length > 0) {
+            const bodyParts = entry.exercises.map(ex => {
+                const bp = exerciseMap[ex.exerciseId]?.bodypart;
+                return bp ? t(`bodyParts.${bp}`, { defaultValue: bp }) : null;
+            }).filter((p): p is string => Boolean(p));
+            const uniqueParts = Array.from(new Set(bodyParts));
+            const wholeBodyLabel = t('bodyParts.Whole Body', { defaultValue: 'Whole Body' });
+            const filteredParts = uniqueParts.length > 1 ? uniqueParts.filter(p => p !== wholeBodyLabel) : uniqueParts;
+            if (filteredParts.length > 0) return filteredParts.join(', ');
+        }
+        if (entry.sessionType) {
+            return t(`exerciseTypes.${entry.sessionType}`, { defaultValue: entry.sessionType });
+        }
+        return t('journal.workout');
+    }, [entry.title, entry.exercises, entry.sessionType, exerciseMap, t]);
+
+    const cardioPace = formatPacePerKm(entry.length, entry.cardio?.distanceKm);
+    const isMobility = entry.sessionType === 'flexibility';
+    const isCardio = entry.sessionType === 'cardio';
+    const isOther = entry.sessionType === 'other';
 
     const exerciseBlocks = useMemo<SupersetGroup<WorkoutExercise>[]>(
         () => groupExercisesIntoBlocks<WorkoutExercise>(entry.exercises),
@@ -113,8 +130,17 @@ const WorkoutItem = memo(forwardRef<HTMLDivElement, WorkoutItemProps>(({
                         <Typography variant="body1" sx={{ fontWeight: 500, lineHeight: 1.3 }}>
                             {parseLocalDate(entry.date).toLocaleDateString(i18n.language, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' })}
                             {entry.time && ` • ${entry.time}`}
-                            {` • ${bodyPartsSummary}`}
+                            {` • ${headerSubtitle}`}
                         </Typography>
+                        {entry.sessionType && entry.sessionType !== 'strength' && (
+                            <Chip
+                                size="small"
+                                label={t(`exerciseTypes.${entry.sessionType}`, { defaultValue: entry.sessionType })}
+                                variant="outlined"
+                                color="secondary"
+                                sx={{ height: 20, fontSize: '0.72rem', textTransform: 'capitalize', '& .MuiChip-label': { px: 0.75 } }}
+                            />
+                        )}
                         {templateName && (
                             <Chip
                                 size="small"
@@ -144,8 +170,47 @@ const WorkoutItem = memo(forwardRef<HTMLDivElement, WorkoutItemProps>(({
                 </Stack>
             </Stack>
 
-            {entry.exercises.length > 0 && (
-                <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', mt: 1 }}>
+            {isCardio ? (
+                <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 0.75, mt: 1 }}>
+                    {entry.length !== undefined && (
+                        <Chip size="small" label={`${String(entry.length)} ${t('common.unitMin')}`} variant="outlined" color="primary" />
+                    )}
+                    {entry.cardio?.distanceKm !== undefined && (
+                        <Chip size="small" label={`${String(entry.cardio.distanceKm)} ${t('journal.unitKm')}`} variant="outlined" color="primary" />
+                    )}
+                    {cardioPace && (
+                        <Chip size="small" label={cardioPace} variant="outlined" color="primary" />
+                    )}
+                    {entry.cardio?.avgPulse !== undefined && (
+                        <Chip size="small" label={`Ø ${String(entry.cardio.avgPulse)} ${t('journal.bpm')}`} variant="outlined" />
+                    )}
+                    {entry.cardio?.calories !== undefined && (
+                        <Chip size="small" label={`${String(entry.cardio.calories)} ${t('journal.unitKcal')}`} variant="outlined" />
+                    )}
+                </Stack>
+            ) : isOther ? (
+                <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 0.75, mt: 1 }}>
+                    {entry.length !== undefined && (
+                        <Chip size="small" label={`${String(entry.length)} ${t('common.unitMin')}`} variant="outlined" color="primary" />
+                    )}
+                    {entry.cardio?.distanceKm !== undefined && (
+                        <Chip size="small" label={`${String(entry.cardio.distanceKm)} ${t('journal.unitKm')}`} variant="outlined" color="primary" />
+                    )}
+                    {entry.intensity !== undefined && (
+                        <Chip size="small" label={`${t('journal.metricIntensity')}: ${String(entry.intensity)}/5`} variant="outlined" />
+                    )}
+                    {entry.customMetrics?.slice(0, 3).map((m) => (
+                        <Chip
+                            key={m.id}
+                            size="small"
+                            label={`${m.label ? `${m.label}: ` : ''}${m.value}${m.unit ? ` ${m.unit}` : ''}`}
+                            variant="outlined"
+                            color="primary"
+                        />
+                    ))}
+                </Stack>
+            ) : entry.exercises.length > 0 && (
+                <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 0.75, mt: 1 }}>
                     {numSupersets > 0 && (
                         <Chip
                             size="small"
@@ -157,8 +222,21 @@ const WorkoutItem = memo(forwardRef<HTMLDivElement, WorkoutItemProps>(({
                     )}
                     <Chip size="small" label={t('journal.exercisesCount', { count: stats.numEx })} variant="outlined" color="primary" />
                     <Chip size="small" label={t('journal.setsCount', { count: stats.totalSets })} variant="outlined" color="primary" />
-                    <Chip size="small" label={t('journal.repsCount', { count: stats.totalReps })} variant="outlined" color="primary" />
-                    <Chip size="small" label={`${formatWeight(stats.totalVolume)} kg`} variant="outlined" color="primary" />
+                    {isMobility ? (
+                        <>
+                            {stats.totalHoldSec > 0 && (
+                                <Chip size="small" label={formatDurationSeconds(stats.totalHoldSec)} variant="outlined" color="primary" />
+                            )}
+                            {stats.totalReps > 0 && (
+                                <Chip size="small" label={t('journal.repsCount', { count: stats.totalReps })} variant="outlined" color="primary" />
+                            )}
+                        </>
+                    ) : (
+                        <>
+                            <Chip size="small" label={t('journal.repsCount', { count: stats.totalReps })} variant="outlined" color="primary" />
+                            <Chip size="small" label={`${formatWeight(stats.totalVolume)} kg`} variant="outlined" color="primary" />
+                        </>
+                    )}
                 </Stack>
             )}
         </Paper>

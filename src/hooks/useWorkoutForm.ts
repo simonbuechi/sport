@@ -5,18 +5,36 @@ import { useExercises } from '../context/ExercisesContext';
 import { useWorkouts } from '../context/WorkoutsContext';
 import { useUserProfile } from '../context/UserProfileContext';
 import { createWorkout, updateWorkout, getWorkoutById } from '../services/db';
-import type { Workout, Exercise, SessionType, WorkoutExercise, ExerciseSet, TemplateExercise } from '../types';
+import type {
+    Workout,
+    Exercise,
+    SessionType,
+    WorkoutExercise,
+    ExerciseSet,
+    TemplateExercise,
+    CardioMetrics,
+    CustomWorkoutMetric,
+} from '../types';
 import { getDefaultDateTime } from '../utils/format';
 import { linkWithNext, unlinkFromSuperset, unlinkEntireSuperset, updateSupersetNote } from '../utils/supersetUtils';
 
 export interface WorkoutFormDraft {
+    title?: string;
     date: string;
     time: string;
     length: number | '';
     sessionType: SessionType;
+    intensity?: number | '';
     maxPulse: number | '';
     comment: string;
     exercises: WorkoutExercise[];
+    cardioActivity?: string;
+    cardioExerciseId?: string;
+    distanceKm?: number | '';
+    avgPulse?: number | '';
+    elevationM?: number | '';
+    calories?: number | '';
+    customMetrics?: CustomWorkoutMetric[];
     startTime?: number | null;
     autoFillFromLast?: boolean;
     templateId?: string;
@@ -51,6 +69,7 @@ const mapTemplateExercisesToWorkout = (
                     id: crypto.randomUUID(),
                     weight: s.weight ?? (autoFill ? fallbackPrevSet?.weight : undefined),
                     reps: s.reps ?? (autoFill ? fallbackPrevSet?.reps : undefined),
+                    durationSeconds: s.durationSeconds ?? (autoFill ? fallbackPrevSet?.durationSeconds : undefined),
                     rpe: s.rpe ?? (autoFill ? fallbackPrevSet?.rpe : undefined),
                     rir: s.rir ?? (autoFill ? fallbackPrevSet?.rir : undefined),
                     notes: s.notes ?? '',
@@ -78,13 +97,22 @@ export const useWorkoutForm = (id?: string) => {
 
     // Form state
     const { date: initialDate, time: initialTime } = useMemo(() => getDefaultDateTime(), []);
+    const [title, setTitle] = useState('');
     const [date, setDate] = useState(initialDate);
     const [time, setTime] = useState(initialTime);
     const [length, setLength] = useState<number | ''>('');
     const [sessionType, setSessionType] = useState<SessionType>('strength');
+    const [intensity, setIntensity] = useState<number | ''>('');
     const [comment, setComment] = useState('');
     const [localComment, setLocalComment] = useState('');
     const [maxPulse, setMaxPulse] = useState<number | ''>('');
+    const [cardioActivity, setCardioActivity] = useState('');
+    const [cardioExerciseId, setCardioExerciseId] = useState('');
+    const [distanceKm, setDistanceKm] = useState<number | ''>('');
+    const [avgPulse, setAvgPulse] = useState<number | ''>('');
+    const [elevationM, setElevationM] = useState<number | ''>('');
+    const [calories, setCalories] = useState<number | ''>('');
+    const [customMetrics, setCustomMetrics] = useState<CustomWorkoutMetric[]>([]);
     const [sessionExercises, setWorkoutExercises] = useState<WorkoutExercise[]>([]);
     const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
     const [isSetupComplete, setIsSetupComplete] = useState<boolean>(Boolean(id) || Boolean(queryTemplateId));
@@ -154,13 +182,22 @@ export const useWorkoutForm = (id?: string) => {
 
                 if (entry) {
                     baseData = {
+                        title: entry.title ?? '',
                         date: entry.date,
                         time: entry.time ?? '',
                         length: entry.length ?? '',
                         sessionType: entry.sessionType ?? 'strength',
+                        intensity: entry.intensity ?? '',
                         maxPulse: entry.maxPulse ?? '',
                         comment: entry.comment,
                         exercises: entry.exercises,
+                        cardioActivity: entry.cardio?.activity ?? '',
+                        cardioExerciseId: entry.sessionType === 'cardio' ? (entry.exerciseIds[0] ?? '') : '',
+                        distanceKm: entry.cardio?.distanceKm ?? '',
+                        avgPulse: entry.cardio?.avgPulse ?? '',
+                        elevationM: entry.cardio?.elevationM ?? '',
+                        calories: entry.cardio?.calories ?? '',
+                        customMetrics: entry.customMetrics ?? [],
                         templateId: entry.templateId ?? '',
                         isSetupComplete: true,
                     };
@@ -200,14 +237,23 @@ export const useWorkoutForm = (id?: string) => {
             }
 
             if (baseData) {
+                setTitle(baseData.title ?? '');
                 setDate(baseData.date);
                 setTime(baseData.time);
                 setLength(baseData.length);
                 setSessionType(baseData.sessionType);
+                setIntensity(baseData.intensity ?? '');
                 setMaxPulse(baseData.maxPulse);
                 setComment(baseData.comment);
                 setLocalComment(baseData.comment);
                 setWorkoutExercises(baseData.exercises);
+                setCardioActivity(baseData.cardioActivity ?? '');
+                setCardioExerciseId(baseData.cardioExerciseId ?? '');
+                setDistanceKm(baseData.distanceKm ?? '');
+                setAvgPulse(baseData.avgPulse ?? '');
+                setElevationM(baseData.elevationM ?? '');
+                setCalories(baseData.calories ?? '');
+                setCustomMetrics(baseData.customMetrics ?? []);
                 if (baseData.templateId !== undefined) {
                     setSelectedTemplateId(baseData.templateId);
                 }
@@ -226,6 +272,7 @@ export const useWorkoutForm = (id?: string) => {
                     // Skip straight to Stage 2 when arriving with ?templateId=...
                     const now = Date.now();
                     const queryTemplate = templates.find(tpl => tpl.id === queryTemplateId) ?? null;
+                    const resolvedTemplateType: SessionType = queryTemplate?.sessionType ?? 'strength';
                     const initialExercises = mapTemplateExercisesToWorkout(
                         queryTemplate?.exercises,
                         defaultAutoFill,
@@ -233,6 +280,7 @@ export const useWorkoutForm = (id?: string) => {
                     );
 
                     setStartTime(now);
+                    setSessionType(resolvedTemplateType);
                     setSelectedTemplateId(queryTemplateId);
                     setWorkoutExercises(initialExercises);
                     setIsSetupComplete(true);
@@ -241,7 +289,7 @@ export const useWorkoutForm = (id?: string) => {
                         date: d,
                         time: t,
                         length: '',
-                        sessionType: 'strength',
+                        sessionType: resolvedTemplateType,
                         maxPulse: '',
                         comment: '',
                         exercises: initialExercises,
@@ -289,13 +337,22 @@ export const useWorkoutForm = (id?: string) => {
         if (!currentUser || loading || submitting || !isSetupComplete) return;
 
         const entryData: WorkoutFormDraft = {
+            title,
             date,
             time,
             length,
             sessionType,
+            intensity,
             maxPulse,
             comment: comment.trim(),
             exercises: sessionExercises,
+            cardioActivity,
+            cardioExerciseId,
+            distanceKm,
+            avgPulse,
+            elevationM,
+            calories,
+            customMetrics,
             startTime,
             autoFillFromLast,
             templateId: selectedTemplateId || undefined,
@@ -316,7 +373,12 @@ export const useWorkoutForm = (id?: string) => {
             }
         }, 1000);
         return () => { clearTimeout(timer); };
-    }, [currentUser, loading, submitting, isSetupComplete, date, time, length, sessionType, maxPulse, comment, sessionExercises, DRAFT_KEY, startTime, autoFillFromLast, selectedTemplateId]);
+    }, [
+        currentUser, loading, submitting, isSetupComplete,
+        title, date, time, length, sessionType, intensity, maxPulse, comment,
+        sessionExercises, cardioActivity, cardioExerciseId, distanceKm, avgPulse, elevationM, calories, customMetrics,
+        DRAFT_KEY, startTime, autoFillFromLast, selectedTemplateId
+    ]);
 
     // Comment debouncing
     useEffect(() => {
@@ -340,12 +402,41 @@ export const useWorkoutForm = (id?: string) => {
         }
     }, [templates, autoFillFromLast, previousExercisesMap]);
 
-    // Called from Stage 1 when user picks a template card or "Empty / Freestyle Workout"
-    const handleCompleteSetup = useCallback((templateId: string) => {
+    // Called from Stage 1 when user picks a template, cardio activity, mobility, or other session
+    const handleCompleteSetup = useCallback((
+        templateId: string,
+        options?: { title?: string; cardioActivity?: string; cardioExerciseId?: string }
+    ) => {
         setStartTime(prev => prev ?? Date.now());
+        if (options?.title !== undefined) {
+            setTitle(options.title);
+        }
+        if (options?.cardioActivity !== undefined) {
+            setCardioActivity(options.cardioActivity);
+        }
+        if (options?.cardioExerciseId !== undefined) {
+            setCardioExerciseId(options.cardioExerciseId);
+        }
         applyTemplateSelection(templateId);
         setIsSetupComplete(true);
     }, [applyTemplateSelection]);
+
+    const handleAddCustomMetric = useCallback(() => {
+        setCustomMetrics(prev => [...prev, { id: crypto.randomUUID(), label: '', value: '', unit: '' }]);
+    }, []);
+
+    const handleUpdateCustomMetric = useCallback(
+        (metricId: string, updates: Partial<Omit<CustomWorkoutMetric, 'id'>>) => {
+            setCustomMetrics(prev =>
+                prev.map(m => (m.id === metricId ? { ...m, ...updates } : m))
+            );
+        },
+        []
+    );
+
+    const handleRemoveCustomMetric = useCallback((metricId: string) => {
+        setCustomMetrics(prev => prev.filter(m => m.id !== metricId));
+    }, []);
 
     // Called from Stage 2 when user switches template (or switches to Freestyle)
     const handleTemplateChange = useCallback((templateId: string) => {
@@ -365,6 +456,7 @@ export const useWorkoutForm = (id?: string) => {
                         id: crypto.randomUUID(),
                         weight: prevEx.sets[0].weight,
                         reps: prevEx.sets[0].reps,
+                        durationSeconds: prevEx.sets[0].durationSeconds,
                         rpe: prevEx.sets[0].rpe,
                         rir: prevEx.sets[0].rir,
                         completed: false,
@@ -403,6 +495,7 @@ export const useWorkoutForm = (id?: string) => {
                             ...newSet,
                             weight: prevSet.weight,
                             reps: prevSet.reps,
+                            durationSeconds: prevSet.durationSeconds,
                             rpe: prevSet.rpe,
                             rir: prevSet.rir,
                         };
@@ -476,38 +569,75 @@ export const useWorkoutForm = (id?: string) => {
             setSubmitting(true);
             setError('');
 
+            const isExerciseBased = sessionType === 'strength' || sessionType === 'flexibility';
+
             // Strip transient UI-only `completed` field so Firestore documents remain schema-pure
-            const filteredExercises: WorkoutExercise[] = sessionExercises.map(se => ({
-                ...se,
-                sets: se.sets
-                    .filter(s =>
-                        s.weight !== undefined ||
-                        s.reps !== undefined ||
-                        s.rpe !== undefined ||
-                        s.rir !== undefined ||
-                        Boolean(s.notes && s.notes.trim() !== '')
-                    )
-                    .map(({ completed: _completed, ...persistedSet }) => persistedSet)
-            }));
+            const filteredExercises: WorkoutExercise[] = isExerciseBased
+                ? sessionExercises.map(se => ({
+                    ...se,
+                    sets: se.sets
+                        .filter(s =>
+                            s.weight !== undefined ||
+                            s.reps !== undefined ||
+                            s.durationSeconds !== undefined ||
+                            s.rpe !== undefined ||
+                            s.rir !== undefined ||
+                            Boolean(s.notes && s.notes.trim() !== '')
+                        )
+                        .map(({ completed: _completed, ...persistedSet }) => persistedSet)
+                }))
+                : [];
 
             // Ensure latest localComment is saved even if user submits before the 500ms comment debounce fires
             const finalComment = localComment.trim();
+            const trimmedTitle = title.trim();
 
             const resolvedLength = length !== ''
                 ? length
                 : (isEditing || !showTimer ? undefined : elapsedMinutes);
             const resolvedMaxPulse = maxPulse !== '' ? maxPulse : undefined;
+            const resolvedIntensity = intensity !== '' ? intensity : undefined;
+
+            // Build optional cardio metrics object only when relevant values are present
+            const cardioPayload: CardioMetrics = {};
+            if (sessionType === 'cardio' && cardioActivity.trim()) {
+                cardioPayload.activity = cardioActivity.trim();
+            }
+            if (distanceKm !== '') cardioPayload.distanceKm = distanceKm;
+            if (avgPulse !== '') cardioPayload.avgPulse = avgPulse;
+            if (elevationM !== '') cardioPayload.elevationM = elevationM;
+            if (calories !== '') cardioPayload.calories = calories;
+            const hasCardioData = Object.keys(cardioPayload).length > 0;
+
+            const cleanedCustomMetrics: CustomWorkoutMetric[] = sessionType === 'other'
+                ? customMetrics
+                    .filter(m => m.label.trim() !== '' || m.value.trim() !== '')
+                    .map(m => ({
+                        id: m.id,
+                        label: m.label.trim(),
+                        value: m.value.trim(),
+                        ...(m.unit?.trim() ? { unit: m.unit.trim() } : {}),
+                    }))
+                : [];
+
+            const resolvedExerciseIds = isExerciseBased
+                ? filteredExercises.map(se => se.exerciseId)
+                : (sessionType === 'cardio' && cardioExerciseId ? [cardioExerciseId] : []);
 
             const entryData: Omit<Workout, 'id' | 'userId'> = {
+                ...(trimmedTitle ? { title: trimmedTitle } : {}),
                 date,
                 time: time || undefined,
                 length: resolvedLength,
                 sessionType,
+                intensity: resolvedIntensity,
                 maxPulse: resolvedMaxPulse,
                 comment: finalComment,
-                exerciseIds: filteredExercises.map(se => se.exerciseId),
+                exerciseIds: resolvedExerciseIds,
                 exercises: filteredExercises,
-                templateId: selectedTemplateId || undefined
+                templateId: isExerciseBased ? (selectedTemplateId || undefined) : undefined,
+                ...(hasCardioData ? { cardio: cardioPayload } : {}),
+                ...(cleanedCustomMetrics.length > 0 ? { customMetrics: cleanedCustomMetrics } : {}),
             };
 
             let finalId = id;
@@ -542,12 +672,24 @@ export const useWorkoutForm = (id?: string) => {
     };
 
     return {
+        title, setTitle,
         date, setDate,
         time, setTime,
         length, setLength,
         sessionType, setSessionType,
+        intensity, setIntensity,
         localComment, setLocalComment,
         maxPulse, setMaxPulse,
+        cardioActivity, setCardioActivity,
+        cardioExerciseId, setCardioExerciseId,
+        distanceKm, setDistanceKm,
+        avgPulse, setAvgPulse,
+        elevationM, setElevationM,
+        calories, setCalories,
+        customMetrics,
+        handleAddCustomMetric,
+        handleUpdateCustomMetric,
+        handleRemoveCustomMetric,
         sessionExercises,
         selectedTemplateId,
         isSetupComplete,

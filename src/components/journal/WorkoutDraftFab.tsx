@@ -2,15 +2,21 @@ import { useCallback, useSyncExternalStore } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import Fab from '@mui/material/Fab';
 import Tooltip from '@mui/material/Tooltip';
-import benchpressAnim from '../../assets/animation-benchpress.png';
 import Box from '@mui/material/Box';
+import DirectionsRunIcon from '@mui/icons-material/DirectionsRun';
+import SelfImprovementIcon from '@mui/icons-material/SelfImprovement';
+import FitnessCenterIcon from '@mui/icons-material/FitnessCenter';
+import benchpressAnim from '../../assets/animation-benchpress.png';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../context/AuthContext';
 import { getWorkoutDraftKey } from '../../hooks/useWorkoutForm';
+import type { SessionType } from '../../types';
 
 interface DraftData {
     exercises?: unknown[];
     comment?: string;
     isSetupComplete?: boolean;
+    sessionType?: SessionType;
 }
 
 const subscribeDraftUpdates = (callback: () => void) => {
@@ -25,8 +31,10 @@ const subscribeDraftUpdates = (callback: () => void) => {
 const WorkoutDraftFab = () => {
     const navigate = useNavigate();
     const location = useLocation();
+    const { t } = useTranslation();
     const { currentUser } = useAuth();
 
+    // Return serialized string ("key|sessionType") so useSyncExternalStore snapshot is referentially stable
     const getSnapshot = useCallback((): string | null => {
         if (!currentUser) return null;
         try {
@@ -36,7 +44,9 @@ const WorkoutDraftFab = () => {
                 const draft = JSON.parse(draftStr) as DraftData;
                 const hasExercises = (draft.exercises?.length ?? 0) > 0;
                 const hasComment = (draft.comment?.trim() ?? '') !== '';
-                if (hasExercises || hasComment || Boolean(draft.isSetupComplete)) return userKey;
+                if (hasExercises || hasComment || Boolean(draft.isSetupComplete)) {
+                    return `${userKey}|${draft.sessionType ?? 'strength'}`;
+                }
             }
         } catch (e) {
             console.error('Error parsing workout draft', e);
@@ -44,23 +54,50 @@ const WorkoutDraftFab = () => {
         return null;
     }, [currentUser]);
 
-    const draftKey = useSyncExternalStore(subscribeDraftUpdates, getSnapshot);
+    const draftSnapshot = useSyncExternalStore(subscribeDraftUpdates, getSnapshot);
 
     // Don't show if we are on the workout form already
     const isWorkoutForm = location.pathname === '/journal/new' ||
         (location.pathname.startsWith('/journal/') && location.pathname.endsWith('/edit'));
 
-    if (!draftKey || isWorkoutForm) return null;
+    if (!draftSnapshot || isWorkoutForm) return null;
+
+    const draftType = (draftSnapshot.split('|')[1] as SessionType | undefined) ?? 'strength';
 
     const handleClick = () => {
         void navigate('/journal/new');
     };
 
+    const renderIcon = () => {
+        if (draftType === 'cardio') {
+            return <DirectionsRunIcon sx={{ color: 'common.white', fontSize: { xs: 24, md: 28 } }} />;
+        }
+        if (draftType === 'flexibility') {
+            return <SelfImprovementIcon sx={{ color: 'common.white', fontSize: { xs: 24, md: 28 } }} />;
+        }
+        if (draftType === 'other') {
+            return <FitnessCenterIcon sx={{ color: 'common.white', fontSize: { xs: 22, md: 26 } }} />;
+        }
+        return (
+            <Box
+                component="img"
+                src={benchpressAnim}
+                alt="Active workout draft"
+                sx={{
+                    width: '70%',
+                    height: '70%',
+                    objectFit: 'contain',
+                    filter: 'invert(1)'
+                }}
+            />
+        );
+    };
+
     return (
-        <Tooltip title="Go back to your workout" placement="left" arrow>
+        <Tooltip title={t('journal.resumeDraft')} placement="left" arrow>
             <Fab
                 color="primary"
-                aria-label="go back to workout"
+                aria-label={t('journal.resumeDraft')}
                 onClick={handleClick}
                 sx={{
                     position: 'fixed',
@@ -88,17 +125,7 @@ const WorkoutDraftFab = () => {
                         height: '100%'
                     }}
                 >
-                    <Box
-                        component="img"
-                        src={benchpressAnim}
-                        alt="Active workout draft"
-                        sx={{
-                            width: '70%',
-                            height: '70%',
-                            objectFit: 'contain',
-                            filter: 'invert(1)'
-                        }}
-                    />
+                    {renderIcon()}
                 </Box>
             </Fab>
         </Tooltip>

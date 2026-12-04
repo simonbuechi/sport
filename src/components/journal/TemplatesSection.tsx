@@ -210,7 +210,9 @@ const TemplatesSection = ({ userId, exercises, onBack }: TemplatesSectionProps) 
             tid,
             exerciseIdx,
             setIdx,
+            sessionType: template?.sessionType ?? 'strength',
             weight: existingSet?.weight,
+            durationSeconds: existingSet?.durationSeconds,
             reps: existingSet?.reps,
             rpe: existingSet?.rpe,
             rir: existingSet?.rir,
@@ -221,7 +223,7 @@ const TemplatesSection = ({ userId, exercises, onBack }: TemplatesSectionProps) 
 
     const handleSaveSet = async () => {
         if (!setDialogData) return;
-        const { tid, exerciseIdx, setIdx, weight, reps, rpe, rir, count } = setDialogData;
+        const { tid, exerciseIdx, setIdx, weight, durationSeconds, reps, rpe, rir, count } = setDialogData;
 
         const template = templatesRef.current.find(tpl => tpl.id === tid);
         if (!template) return;
@@ -231,12 +233,13 @@ const TemplatesSection = ({ userId, exercises, onBack }: TemplatesSectionProps) 
         const newSets = [...(exercise.sets ?? [])];
 
         if (setIdx !== undefined) {
-            newSets[setIdx] = { ...newSets[setIdx], weight, reps, rpe, rir };
+            newSets[setIdx] = { ...newSets[setIdx], weight, durationSeconds, reps, rpe, rir };
         } else {
             for (let i = 0; i < count; i++) {
                 newSets.push({
                     id: crypto.randomUUID(),
                     weight,
+                    durationSeconds,
                     reps,
                     rpe,
                     rir

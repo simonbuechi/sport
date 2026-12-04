@@ -25,11 +25,12 @@ import LinkOffIcon from '@mui/icons-material/LinkOff';
 import WorkoutSetItem from './WorkoutSetItem';
 import { useTranslation } from 'react-i18next';
 
-import type { WorkoutExercise, Exercise, ExerciseSet } from '../../types';
+import type { WorkoutExercise, Exercise, ExerciseSet, SessionType } from '../../types';
 
 interface WorkoutExerciseItemProps {
     sessionExercise: WorkoutExercise;
     exercise: Exercise | undefined;
+    sessionType?: SessionType;
     onRemoveExercise: (exerciseId: string) => void;
     onAddSet: (exerciseId: string) => void;
     onUpdateSet: (exerciseId: string, setId: string, updates: Partial<ExerciseSet>) => void;
@@ -49,6 +50,7 @@ interface WorkoutExerciseItemProps {
 const WorkoutExerciseItem = ({
     sessionExercise,
     exercise,
+    sessionType,
     onRemoveExercise,
     onAddSet,
     onUpdateSet,
@@ -201,6 +203,7 @@ const WorkoutExerciseItem = ({
                         exerciseId={sessionExercise.exerciseId}
                         set={set}
                         index={index}
+                        sessionType={sessionType}
                         onUpdateSet={onUpdateSet}
                         onRemoveSet={onRemoveSet}
                         onEditNotes={setNoteEditingSetId}

@@ -97,7 +97,7 @@ const ExerciseDetails = () => {
                         )}
 
                         <Box sx={{ mt: { xs: 3, md: 4 } }}>
-                            <ExerciseProgressChart workouts={workouts} exerciseId={exercise.id} />
+                            <ExerciseProgressChart workouts={workouts} exerciseId={exercise.id} exerciseType={exercise.type} />
                         </Box>
 
                         {exercise.links && exercise.links.length > 0 && (
@@ -138,7 +138,7 @@ const ExerciseDetails = () => {
                     <Grid size={{ xs: 12, md: 4 }}>
                         <Stack direction="column" spacing={3} sx={{ position: 'sticky', top: 24 }}>
                             <ExerciseNotes exerciseId={exercise.id} />
-                            <ExerciseHistoryCard workouts={workouts} exerciseId={exercise.id} />
+                            <ExerciseHistoryCard workouts={workouts} exerciseId={exercise.id} exerciseType={exercise.type} />
                         </Stack>
                     </Grid>
                 </Grid>

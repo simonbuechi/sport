@@ -82,6 +82,7 @@ export interface ExerciseSet {
     id: string; // Internal management ID
     weight?: number;
     reps?: number;
+    durationSeconds?: number; // Hold/work duration in seconds (used by Mobility / timed sets)
     rpe?: number;
     rir?: number;
     notes?: string;
@@ -108,6 +109,7 @@ export interface TrainingTemplate {
     id: string;
     userId: string;
     name: string;
+    sessionType?: SessionType;
     notes?: string;
     isFavorite?: boolean;
     isArchived?: boolean;
@@ -140,9 +142,25 @@ export interface Program {
     updatedAt?: string;
 }
 
+export interface CardioMetrics {
+    activity?: string;
+    distanceKm?: number;
+    avgPulse?: number;
+    elevationM?: number;
+    calories?: number;
+}
+
+export interface CustomWorkoutMetric {
+    id: string;
+    label: string;
+    value: string;
+    unit?: string;
+}
+
 export interface Workout {
     id: string;
     userId: string;
+    title?: string;
     date: string; // ISO string
     time?: string;
     length?: number; // in minutes
@@ -153,6 +171,8 @@ export interface Workout {
     exerciseIds: string[];
     exercises: WorkoutExercise[];
     templateId?: string; // Reference to /users/{userId}/templates/{templateId}
+    cardio?: CardioMetrics;
+    customMetrics?: CustomWorkoutMetric[];
 }
 
 export type ProgramDifficulty = 'beginner' | 'intermediate' | 'advanced';

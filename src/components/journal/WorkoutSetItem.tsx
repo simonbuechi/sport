@@ -16,12 +16,13 @@ import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import { useTranslation } from 'react-i18next';
 import { useUserProfile } from '../../hooks/useUserProfile';
 import { calculateExertionValues, getDisplayedExertion, formatExertionLabel } from '../../utils/exertionUtils';
-import type { ExerciseSet } from '../../types';
+import type { ExerciseSet, SessionType } from '../../types';
 
 interface WorkoutSetItemProps {
     exerciseId: string;
     set: ExerciseSet;
     index: number;
+    sessionType?: SessionType;
     onUpdateSet: (exerciseId: string, setId: string, updates: Partial<ExerciseSet>) => void;
     onRemoveSet: (exerciseId: string, setId: string) => void;
     onEditNotes: (setId: string) => void;
@@ -32,6 +33,7 @@ const WorkoutSetItem = ({
     exerciseId,
     set,
     index,
+    sessionType = 'strength',
     onUpdateSet,
     onRemoveSet,
     onEditNotes,
@@ -39,10 +41,12 @@ const WorkoutSetItem = ({
 }: WorkoutSetItemProps) => {
     const { t } = useTranslation();
     const { profile } = useUserProfile();
-    const isExertionEnabled = Boolean(profile?.settings?.enableExertionTracking);
+    const isMobility = sessionType === 'flexibility';
+    const isExertionEnabled = !isMobility && Boolean(profile?.settings?.enableExertionTracking);
     const exertionMode = profile?.settings?.exertionMode ?? 'rpe';
 
     const [localWeight, setLocalWeight] = useState<string>(set.weight?.toString() ?? '');
+    const [localDurationSec, setLocalDurationSec] = useState<string>(set.durationSeconds?.toString() ?? '');
     const [localReps, setLocalReps] = useState<string>(set.reps?.toString() ?? '');
     const [localExertion, setLocalExertion] = useState<string>(
         getDisplayedExertion(set, exertionMode)?.toString() ?? ''
@@ -50,27 +54,30 @@ const WorkoutSetItem = ({
 
     const parseCurrentInputs = () => {
         const weightNum = localWeight === '' || Number.isNaN(Number(localWeight)) ? undefined : Number(localWeight);
+        const durationSecNum = localDurationSec === '' || Number.isNaN(Number(localDurationSec)) ? undefined : Number(localDurationSec);
         const repsNum = localReps === '' || Number.isNaN(Number(localReps)) ? undefined : Number(localReps);
         const exertionNum = localExertion === '' || Number.isNaN(Number(localExertion)) ? undefined : Number(localExertion);
-        return { weightNum, repsNum, exertionNum };
+        return { weightNum, durationSecNum, repsNum, exertionNum };
     };
 
     // Sync local state to parent state with debounce
     useEffect(() => {
         const timer = setTimeout(() => {
             const weightNum = localWeight === '' || Number.isNaN(Number(localWeight)) ? undefined : Number(localWeight);
+            const durationSecNum = localDurationSec === '' || Number.isNaN(Number(localDurationSec)) ? undefined : Number(localDurationSec);
             const repsNum = localReps === '' || Number.isNaN(Number(localReps)) ? undefined : Number(localReps);
             const exertionNum = localExertion === '' || Number.isNaN(Number(localExertion)) ? undefined : Number(localExertion);
             const currentDisplayed = getDisplayedExertion(set, exertionMode);
 
-            const weightChanged = weightNum !== set.weight;
+            const weightChanged = !isMobility && weightNum !== set.weight;
+            const durationChanged = isMobility && durationSecNum !== set.durationSeconds;
             const repsChanged = repsNum !== set.reps;
             const exertionChanged = isExertionEnabled && exertionNum !== currentDisplayed;
 
-            if (weightChanged || repsChanged || exertionChanged) {
+            if (weightChanged || durationChanged || repsChanged || exertionChanged) {
                 const updates: Partial<ExerciseSet> = {
-                    weight: weightNum,
-                    reps: repsNum
+                    reps: repsNum,
+                    ...(isMobility ? { durationSeconds: durationSecNum } : { weight: weightNum }),
                 };
                 if (isExertionEnabled) {
                     const calculated = calculateExertionValues(exertionNum, exertionMode);
@@ -81,10 +88,11 @@ const WorkoutSetItem = ({
             }
         }, 400);
         return () => { clearTimeout(timer); };
-    }, [localWeight, localReps, localExertion, exerciseId, set, isExertionEnabled, exertionMode, onUpdateSet]);
+    }, [localWeight, localDurationSec, localReps, localExertion, exerciseId, set, isMobility, isExertionEnabled, exertionMode, onUpdateSet]);
 
     const [prevSet, setPrevSet] = useState({
         weight: set.weight,
+        durationSeconds: set.durationSeconds,
         reps: set.reps,
         rpe: set.rpe,
         rir: set.rir,
@@ -93,6 +101,7 @@ const WorkoutSetItem = ({
 
     if (
         set.weight !== prevSet.weight ||
+        set.durationSeconds !== prevSet.durationSeconds ||
         set.reps !== prevSet.reps ||
         set.rpe !== prevSet.rpe ||
         set.rir !== prevSet.rir ||
@@ -100,22 +109,24 @@ const WorkoutSetItem = ({
     ) {
         setPrevSet({
             weight: set.weight,
+            durationSeconds: set.durationSeconds,
             reps: set.reps,
             rpe: set.rpe,
             rir: set.rir,
             mode: exertionMode
         });
         setLocalWeight(set.weight?.toString() ?? '');
+        setLocalDurationSec(set.durationSeconds?.toString() ?? '');
         setLocalReps(set.reps?.toString() ?? '');
         const currentEx = getDisplayedExertion(set, exertionMode);
         setLocalExertion(currentEx?.toString() ?? '');
     }
 
     const handleToggleCompleted = () => {
-        const { weightNum, repsNum, exertionNum } = parseCurrentInputs();
+        const { weightNum, durationSecNum, repsNum, exertionNum } = parseCurrentInputs();
         const updates: Partial<ExerciseSet> = {
-            weight: weightNum,
             reps: repsNum,
+            ...(isMobility ? { durationSeconds: durationSecNum } : { weight: weightNum }),
             completed: !set.completed,
         };
         if (isExertionEnabled) {
@@ -129,19 +140,26 @@ const WorkoutSetItem = ({
     const handleApplyPreviousSet = () => {
         if (!previousSet) return;
         const nextWeightStr = previousSet.weight?.toString() ?? localWeight;
+        const nextDurationStr = previousSet.durationSeconds?.toString() ?? localDurationSec;
         const nextRepsStr = previousSet.reps?.toString() ?? localReps;
         const prevDisplayedExertion = getDisplayedExertion(previousSet, exertionMode);
         const nextExertionStr = prevDisplayedExertion !== undefined ? String(prevDisplayedExertion) : localExertion;
 
-        setLocalWeight(nextWeightStr);
+        if (isMobility) {
+            setLocalDurationSec(nextDurationStr);
+        } else {
+            setLocalWeight(nextWeightStr);
+        }
         setLocalReps(nextRepsStr);
         if (isExertionEnabled) {
             setLocalExertion(nextExertionStr);
         }
 
         const updates: Partial<ExerciseSet> = {
-            weight: previousSet.weight ?? set.weight,
             reps: previousSet.reps ?? set.reps,
+            ...(isMobility
+                ? { durationSeconds: previousSet.durationSeconds ?? set.durationSeconds }
+                : { weight: previousSet.weight ?? set.weight }),
         };
         if (isExertionEnabled && (previousSet.rpe !== undefined || previousSet.rir !== undefined)) {
             updates.rpe = previousSet.rpe;
@@ -153,14 +171,20 @@ const WorkoutSetItem = ({
     const isDone = Boolean(set.completed);
 
     const hasPreviousHint = Boolean(
-        previousSet && (previousSet.weight !== undefined || previousSet.reps !== undefined)
+        previousSet && (
+            isMobility
+                ? (previousSet.durationSeconds !== undefined || previousSet.reps !== undefined)
+                : (previousSet.weight !== undefined || previousSet.reps !== undefined)
+        )
     );
 
     const previousHintText = previousSet
         ? [
             t('journal.lastSession'),
-            previousSet.weight !== undefined ? `${String(previousSet.weight)}${t('common.unitKg')}` : '',
-            previousSet.weight !== undefined && previousSet.reps !== undefined ? '×' : '',
+            isMobility
+                ? (previousSet.durationSeconds !== undefined ? `${String(previousSet.durationSeconds)}${t('journal.unitSec')}` : '')
+                : (previousSet.weight !== undefined ? `${String(previousSet.weight)}${t('common.unitKg')}` : ''),
+            (isMobility ? previousSet.durationSeconds !== undefined : previousSet.weight !== undefined) && previousSet.reps !== undefined ? '×' : '',
             previousSet.reps !== undefined ? `${String(previousSet.reps)} ${t('journal.reps')}` : '',
             isExertionEnabled && formatExertionLabel(previousSet, exertionMode)
                 ? `(${formatExertionLabel(previousSet, exertionMode)})`
@@ -192,22 +216,41 @@ const WorkoutSetItem = ({
                     </Typography>
                 </Grid>
                 <Grid size={isExertionEnabled ? 3 : 4}>
-                    <TextField
-                        id={`weight-${set.id}`}
-                        variant="standard"
-                        label={index === 0 ? t('journal.weight') : ''}
-                        placeholder={t('common.unitKg')}
-                        type="number"
-                        slotProps={{ htmlInput: { inputMode: 'decimal', step: 'any', min: 0 } }}
-                        size="small"
-                        fullWidth
-                        value={localWeight}
-                        onChange={(e) => { setLocalWeight(e.target.value); }}
-                        sx={{
-                            '& .MuiInputLabel-root': { display: index === 0 ? 'block' : 'none' },
-                            '& .MuiInputBase-input': { px: { xs: 0.5, sm: 1 } }
-                        }}
-                    />
+                    {isMobility ? (
+                        <TextField
+                            id={`duration-${set.id}`}
+                            variant="standard"
+                            label={index === 0 ? t('journal.holdSec') : ''}
+                            placeholder={t('journal.unitSec')}
+                            type="number"
+                            slotProps={{ htmlInput: { inputMode: 'numeric', min: 0 } }}
+                            size="small"
+                            fullWidth
+                            value={localDurationSec}
+                            onChange={(e) => { setLocalDurationSec(e.target.value); }}
+                            sx={{
+                                '& .MuiInputLabel-root': { display: index === 0 ? 'block' : 'none' },
+                                '& .MuiInputBase-input': { px: { xs: 0.5, sm: 1 } }
+                            }}
+                        />
+                    ) : (
+                        <TextField
+                            id={`weight-${set.id}`}
+                            variant="standard"
+                            label={index === 0 ? t('journal.weight') : ''}
+                            placeholder={t('common.unitKg')}
+                            type="number"
+                            slotProps={{ htmlInput: { inputMode: 'decimal', step: 'any', min: 0 } }}
+                            size="small"
+                            fullWidth
+                            value={localWeight}
+                            onChange={(e) => { setLocalWeight(e.target.value); }}
+                            sx={{
+                                '& .MuiInputLabel-root': { display: index === 0 ? 'block' : 'none' },
+                                '& .MuiInputBase-input': { px: { xs: 0.5, sm: 1 } }
+                            }}
+                        />
+                    )}
                 </Grid>
                 <Grid size={isExertionEnabled ? 3 : 4}>
                     <TextField

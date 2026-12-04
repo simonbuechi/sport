@@ -9,12 +9,15 @@ import DeleteIcon from '@mui/icons-material/Delete';
 import { useTranslation } from 'react-i18next';
 import { useUserProfile } from '../../hooks/useUserProfile';
 import { calculateExertionValues, getDisplayedExertion } from '../../utils/exertionUtils';
+import type { SessionType } from '../../types';
 
 export interface SetDialogData {
     tid: string;
     exerciseIdx: number;
     setIdx?: number;
+    sessionType?: SessionType;
     weight: number | undefined;
+    durationSeconds?: number | undefined;
     reps: number | undefined;
     rpe?: number;
     rir?: number;
@@ -40,7 +43,8 @@ const TemplateSetDialog = ({
 }: TemplateSetDialogProps) => {
     const { t } = useTranslation();
     const { profile } = useUserProfile();
-    const isExertionEnabled = Boolean(profile?.settings?.enableExertionTracking);
+    const isMobility = data?.sessionType === 'flexibility';
+    const isExertionEnabled = !isMobility && Boolean(profile?.settings?.enableExertionTracking);
     const exertionMode = profile?.settings?.exertionMode ?? 'rpe';
     const exertionValue = data ? (getDisplayedExertion(data, exertionMode) ?? '') : '';
 
@@ -53,13 +57,24 @@ const TemplateSetDialog = ({
             </DialogTitle>
             <DialogContent dividers>
                 <Stack spacing={2.5} sx={{ pt: 0.5 }}>
-                    <TextField
-                        label={`${t('journal.weight')} (${t('common.unitKg')})`}
-                        type="number"
-                        fullWidth
-                        value={data?.weight ?? ''}
-                        onChange={(e) => { setData(prev => prev ? { ...prev, weight: e.target.value === '' ? undefined : Number(e.target.value) } : null); }}
-                    />
+                    {isMobility ? (
+                        <TextField
+                            label={t('journal.holdSec')}
+                            type="number"
+                            fullWidth
+                            slotProps={{ htmlInput: { inputMode: 'numeric', min: 0 } }}
+                            value={data.durationSeconds ?? ''}
+                            onChange={(e) => { setData(prev => prev ? { ...prev, durationSeconds: e.target.value === '' ? undefined : Number(e.target.value) } : null); }}
+                        />
+                    ) : (
+                        <TextField
+                            label={`${t('journal.weight')} (${t('common.unitKg')})`}
+                            type="number"
+                            fullWidth
+                            value={data?.weight ?? ''}
+                            onChange={(e) => { setData(prev => prev ? { ...prev, weight: e.target.value === '' ? undefined : Number(e.target.value) } : null); }}
+                        />
+                    )}
                     <TextField
                         label={t('journal.reps')}
                         type="number"

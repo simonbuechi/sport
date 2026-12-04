@@ -93,4 +93,39 @@ describe('WorkoutSetItem', () => {
             reps: 8,
         });
     });
+
+    it('renders Hold (sec) instead of Weight in Mobility mode and flushes durationSeconds on toggle', () => {
+        const onUpdateSet = vi.fn();
+        const set: ExerciseSet = {
+            id: 'set-mob-1',
+            completed: false,
+        };
+
+        render(
+            <ThemeProvider theme={theme}>
+                <WorkoutSetItem
+                    exerciseId="ex-stretch"
+                    set={set}
+                    index={0}
+                    sessionType="flexibility"
+                    onUpdateSet={onUpdateSet}
+                    onRemoveSet={vi.fn()}
+                    onEditNotes={vi.fn()}
+                />
+            </ThemeProvider>
+        );
+
+        expect(screen.queryByLabelText(/Weight/i)).not.toBeInTheDocument();
+        const holdInput = screen.getByLabelText(/Hold \(sec\)/i);
+        fireEvent.change(holdInput, { target: { value: '45' } });
+
+        const markDoneBtn = screen.getByRole('button', { name: /Toggle set completed/i });
+        fireEvent.click(markDoneBtn);
+
+        expect(onUpdateSet).toHaveBeenCalledWith('ex-stretch', 'set-mob-1', {
+            durationSeconds: 45,
+            reps: undefined,
+            completed: true,
+        });
+    });
 });

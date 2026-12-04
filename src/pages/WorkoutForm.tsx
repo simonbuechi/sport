@@ -44,10 +44,22 @@ import TuneIcon from '@mui/icons-material/Tune';
 import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutlined';
 import FitnessCenterIcon from '@mui/icons-material/FitnessCenter';
+import DirectionsRunIcon from '@mui/icons-material/DirectionsRun';
+import DirectionsBikeIcon from '@mui/icons-material/DirectionsBike';
+import PoolIcon from '@mui/icons-material/Pool';
+import RowingIcon from '@mui/icons-material/Rowing';
+import HikingIcon from '@mui/icons-material/Hiking';
+import DirectionsWalkIcon from '@mui/icons-material/DirectionsWalk';
+import BoltIcon from '@mui/icons-material/Bolt';
+import SelfImprovementIcon from '@mui/icons-material/SelfImprovement';
+import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 
 import type { Exercise, SessionType, TrainingTemplate, WorkoutExercise } from '../types';
 import { groupExercisesIntoBlocks, type SupersetGroup } from '../utils/supersetUtils';
+import { CARDIO_ACTIVITY_KEYS, type CardioActivityKey } from '../utils/cardioUtils';
 import WorkoutExerciseItem from '../components/journal/WorkoutExerciseItem';
+import CardioWorkoutSection from '../components/journal/CardioWorkoutSection';
+import OtherWorkoutSection from '../components/journal/OtherWorkoutSection';
 import PageLoader from '../components/common/PageLoader';
 import PageHeader from '../components/common/PageHeader';
 import { sortTemplates } from '../utils/workoutUtils';
@@ -55,7 +67,30 @@ import { useWorkoutForm } from '../hooks/useWorkoutForm';
 import { useUserProfile } from '../context/UserProfileContext';
 import { useTranslation } from 'react-i18next';
 
-const AVAILABLE_SESSION_TYPES: SessionType[] = ['strength'];
+const AVAILABLE_SESSION_TYPES: SessionType[] = ['strength', 'cardio', 'flexibility', 'other'];
+
+const CARDIO_PRESET_EXERCISE_MAP: Partial<Record<CardioActivityKey, string>> = {
+    running: 'outdoor-running',
+    cycling: 'outdoor-cycling',
+    swimming: 'freestyle-swimming',
+    rowing: 'rowing-machine',
+    hiking: 'hiking',
+    walking: 'brisk-walking',
+    hiit: 'sprint-intervals',
+};
+
+const getCardioActivityIcon = (activity: CardioActivityKey) => {
+    switch (activity) {
+        case 'running': return <DirectionsRunIcon color="primary" fontSize="small" />;
+        case 'cycling': return <DirectionsBikeIcon color="primary" fontSize="small" />;
+        case 'swimming': return <PoolIcon color="primary" fontSize="small" />;
+        case 'rowing': return <RowingIcon color="primary" fontSize="small" />;
+        case 'hiking': return <HikingIcon color="primary" fontSize="small" />;
+        case 'walking': return <DirectionsWalkIcon color="primary" fontSize="small" />;
+        case 'hiit': return <BoltIcon color="primary" fontSize="small" />;
+        case 'custom': return <AddCircleOutlineIcon color="primary" fontSize="small" />;
+    }
+};
 
 const WorkoutForm = () => {
     const { t } = useTranslation();
@@ -66,12 +101,23 @@ const WorkoutForm = () => {
     const navigate = useNavigate();
 
     const {
+        title, setTitle,
         date, setDate,
         time, setTime,
         length, setLength,
         sessionType, setSessionType,
+        intensity, setIntensity,
         localComment, setLocalComment,
         maxPulse, setMaxPulse,
+        cardioExerciseId, setCardioExerciseId,
+        distanceKm, setDistanceKm,
+        avgPulse, setAvgPulse,
+        elevationM, setElevationM,
+        calories, setCalories,
+        customMetrics,
+        handleAddCustomMetric,
+        handleUpdateCustomMetric,
+        handleRemoveCustomMetric,
         sessionExercises,
         selectedTemplateId,
         isSetupComplete,
@@ -117,13 +163,29 @@ const WorkoutForm = () => {
 
     const availableExercises = useMemo(() => {
         const selectedIds = new Set(sessionExercises.map(se => se.exerciseId));
-        return exercises.filter(ex => !selectedIds.has(ex.id));
-    }, [exercises, sessionExercises]);
+        const filtered = exercises.filter(ex => !selectedIds.has(ex.id));
+        if (sessionType === 'flexibility') {
+            return [...filtered].sort((a, b) => {
+                const aMatch = a.type === 'flexibility' ? 0 : 1;
+                const bMatch = b.type === 'flexibility' ? 0 : 1;
+                return aMatch - bMatch;
+            });
+        }
+        return filtered;
+    }, [exercises, sessionExercises, sessionType]);
 
     const activeTemplates = useMemo(
-        () => sortTemplates(templates).filter(tpl => !tpl.isArchived),
-        [templates]
+        () => sortTemplates(templates).filter(
+            tpl => !tpl.isArchived && (tpl.sessionType ?? 'strength') === sessionType
+        ),
+        [templates, sessionType]
     );
+
+    const cardioExercises = useMemo(() => {
+        return exercises
+            .filter(ex => ex.type === 'cardio')
+            .sort((a, b) => Number(Boolean(b.popular)) - Number(Boolean(a.popular)) || a.name.localeCompare(b.name));
+    }, [exercises]);
 
     const selectedTemplate = useMemo(
         () => templates.find(tpl => tpl.id === selectedTemplateId) ?? null,
@@ -286,177 +348,289 @@ const WorkoutForm = () => {
 
                     <Divider sx={{ mb: 2.5 }} />
 
-                    {/* 2. Choose Template or Freestyle */}
-                    <Stack
-                        direction="row"
-                        sx={{
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            flexWrap: 'wrap',
-                            gap: 1,
-                            mb: 1.5,
-                        }}
-                    >
-                        <Typography variant="subtitle2" color="text.secondary">
-                            {t('journal.chooseTemplatePrompt')}
-                        </Typography>
-                        <Tooltip title={t('journal.autoFillTooltip')} arrow>
-                            <FormControlLabel
-                                control={
-                                    <Switch
-                                        size="small"
-                                        checked={autoFillFromLast}
-                                        onChange={(e) => { setAutoFillFromLast(e.target.checked); }}
-                                        color="primary"
-                                    />
-                                }
-                                label={
-                                    <Typography variant="caption" color="text.secondary">
-                                        {t('journal.autoFillLast')}
-                                    </Typography>
-                                }
-                                sx={{ mr: 0 }}
-                            />
-                        </Tooltip>
-                    </Stack>
-
-                    <Stack spacing={1.5}>
-                        {/* Highlighted Today's Active Program Workout (if applicable) */}
-                        {scheduledProgramInfo && (
-                            <Paper
-                                variant="outlined"
-                                sx={{
-                                    borderColor: (theme) => alpha(theme.palette.primary.main, 0.5),
-                                    bgcolor: (theme) => alpha(theme.palette.primary.main, theme.palette.mode === 'dark' ? 0.12 : 0.05),
-                                    overflow: 'hidden',
-                                }}
-                            >
-                                <ListItemButton
-                                    onClick={() => { handleCompleteSetup(scheduledProgramInfo.template.id); }}
-                                    sx={{ py: 1.75, px: 2 }}
-                                >
-                                    <ListItemIcon sx={{ minWidth: 38 }}>
-                                        <FitnessCenterIcon color="primary" />
-                                    </ListItemIcon>
-                                    <ListItemText
-                                        primary={
-                                            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', mb: 0.25 }}>
-                                                <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
-                                                    {scheduledProgramInfo.template.name}
-                                                </Typography>
-                                                <Chip
-                                                    size="small"
-                                                    color="primary"
-                                                    label={`${t('journal.todaysProgramWorkout')} · ${t('programs.day')} ${String(scheduledProgramInfo.dayNumber)}`}
-                                                />
-                                            </Stack>
-                                        }
-                                        secondary={
-                                            <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                                                {t('journal.exercisesCount', { count: scheduledProgramInfo.template.exercises.length })}
-                                                {' · '}
-                                                {getTemplatePreview(scheduledProgramInfo.template)}
-                                            </Typography>
-                                        }
-                                    />
-                                    <ChevronRightIcon color="primary" />
-                                </ListItemButton>
-                            </Paper>
-                        )}
-
-                        {/* Empty / Freestyle Workout Card */}
-                        <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
-                            <ListItemButton
-                                onClick={() => { handleCompleteSetup(''); }}
-                                sx={{ py: 1.5, px: 2 }}
-                            >
-                                <ListItemIcon sx={{ minWidth: 38 }}>
-                                    <AddCircleOutlineIcon color="primary" />
-                                </ListItemIcon>
-                                <ListItemText
-                                    primary={
-                                        <Typography variant="subtitle1">
-                                            {t('journal.freestyleWorkout')}
-                                        </Typography>
-                                    }
-                                    secondary={t('journal.freestyleWorkoutDesc')}
+                    {/* 2. Type-Specific Setup Section */}
+                    {sessionType === 'cardio' ? (
+                        <Stack spacing={2}>
+                            <Typography variant="subtitle2" color="text.secondary">
+                                {t('journal.chooseCardioActivity')}
+                            </Typography>
+                            {cardioExercises.length > 0 && (
+                                <Autocomplete
+                                    size="small"
+                                    options={cardioExercises}
+                                    value={null}
+                                    getOptionLabel={(option) => option.name}
+                                    onChange={(_, selected) => {
+                                        if (!selected) return;
+                                        handleCompleteSetup('', {
+                                            cardioActivity: selected.name_url ?? selected.id,
+                                            cardioExerciseId: selected.id,
+                                            title: selected.name,
+                                        });
+                                    }}
+                                    renderInput={(params) => (
+                                        <TextField
+                                            {...params}
+                                            id="cardio-setup-search"
+                                            label={t('journal.searchExercises')}
+                                        />
+                                    )}
                                 />
-                                <ChevronRightIcon color="action" />
-                            </ListItemButton>
-                        </Paper>
-
-                        {/* User's Saved Templates List */}
-                        {otherTemplates.length > 0 && (
+                            )}
                             <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
                                 <List disablePadding>
-                                    {otherTemplates.map((tpl, idx) => (
-                                        <ListItem key={tpl.id} disablePadding divider={idx < otherTemplates.length - 1}>
-                                            <ListItemButton
-                                                onClick={() => { handleCompleteSetup(tpl.id); }}
-                                                sx={{ py: 1.5, px: 2 }}
+                                    {CARDIO_ACTIVITY_KEYS.map((activityKey, idx) => {
+                                        const label = t(`journal.cardioActivities.${activityKey}`);
+                                        const mappedExerciseId = CARDIO_PRESET_EXERCISE_MAP[activityKey];
+                                        const resolvedExerciseId = mappedExerciseId && exerciseMap[mappedExerciseId]
+                                            ? mappedExerciseId
+                                            : '';
+                                        return (
+                                            <ListItem
+                                                key={activityKey}
+                                                disablePadding
+                                                divider={idx < CARDIO_ACTIVITY_KEYS.length - 1}
                                             >
-                                                <ListItemIcon sx={{ minWidth: 38 }}>
-                                                    {tpl.isFavorite ? (
-                                                        <StarIcon color="warning" fontSize="small" />
-                                                    ) : (
-                                                        <DescriptionIcon color="action" fontSize="small" />
-                                                    )}
-                                                </ListItemIcon>
-                                                <ListItemText
-                                                    primary={
-                                                        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                                                <ListItemButton
+                                                    onClick={() => {
+                                                        handleCompleteSetup('', {
+                                                            cardioActivity: activityKey,
+                                                            cardioExerciseId: resolvedExerciseId,
+                                                            title: activityKey === 'custom' ? '' : label,
+                                                        });
+                                                    }}
+                                                    sx={{ py: 1.5, px: 2 }}
+                                                >
+                                                    <ListItemIcon sx={{ minWidth: 38 }}>
+                                                        {getCardioActivityIcon(activityKey)}
+                                                    </ListItemIcon>
+                                                    <ListItemText
+                                                        primary={
                                                             <Typography variant="body1" sx={{ fontWeight: 500 }}>
-                                                                {tpl.name}
+                                                                {label}
                                                             </Typography>
-                                                            <Typography variant="caption" color="text.secondary">
-                                                                ({t('journal.exercisesCount', { count: tpl.exercises.length })})
-                                                            </Typography>
-                                                        </Stack>
-                                                    }
-                                                    secondary={
-                                                        <Typography
-                                                            variant="caption"
-                                                            color="text.secondary"
-                                                            sx={{
-                                                                display: 'block',
-                                                                overflow: 'hidden',
-                                                                textOverflow: 'ellipsis',
-                                                                whiteSpace: 'nowrap',
-                                                            }}
-                                                        >
-                                                            {getTemplatePreview(tpl)}
-                                                        </Typography>
-                                                    }
-                                                />
-                                                <ChevronRightIcon color="action" />
-                                            </ListItemButton>
-                                        </ListItem>
-                                    ))}
+                                                        }
+                                                    />
+                                                    <ChevronRightIcon color="action" />
+                                                </ListItemButton>
+                                            </ListItem>
+                                        );
+                                    })}
                                 </List>
                             </Paper>
-                        )}
-
-                        {templates.length === 0 && (
-                            <Box sx={{ textAlign: 'center', pt: 1 }}>
+                        </Stack>
+                    ) : sessionType === 'other' ? (
+                        <Stack spacing={2}>
+                            <Typography variant="subtitle2" color="text.secondary">
+                                {t('journal.otherSetupPrompt')}
+                            </Typography>
+                            <TextField
+                                id="workout-setup-title"
+                                label={t('journal.activityTitle')}
+                                placeholder={t('journal.activityTitlePlaceholder')}
+                                fullWidth
+                                size="small"
+                                value={title}
+                                onChange={(e) => { setTitle(e.target.value); }}
+                                slotProps={{ htmlInput: { maxLength: 100 } }}
+                            />
+                            <Box>
                                 <Button
-                                    component={RouterLink}
-                                    to="/routines/library"
-                                    size="small"
+                                    variant="contained"
                                     color="primary"
+                                    startIcon={<PlayArrowIcon />}
+                                    onClick={() => { handleCompleteSetup('', { title }); }}
                                 >
-                                    {t('programs.browseLibrary', { defaultValue: 'Browse Program Library' })}
+                                    {t('journal.startSession')}
                                 </Button>
                             </Box>
-                        )}
-                    </Stack>
+                        </Stack>
+                    ) : (
+                        <>
+                            {/* Strength or Mobility: Choose Template or Freestyle */}
+                            <Stack
+                                direction="row"
+                                sx={{
+                                    justifyContent: 'space-between',
+                                    alignItems: 'center',
+                                    flexWrap: 'wrap',
+                                    gap: 1,
+                                    mb: 1.5,
+                                }}
+                            >
+                                <Typography variant="subtitle2" color="text.secondary">
+                                    {sessionType === 'flexibility'
+                                        ? t('journal.mobilityPrompt')
+                                        : t('journal.chooseTemplatePrompt')}
+                                </Typography>
+                                <Tooltip title={t('journal.autoFillTooltip')} arrow>
+                                    <FormControlLabel
+                                        control={
+                                            <Switch
+                                                size="small"
+                                                checked={autoFillFromLast}
+                                                onChange={(e) => { setAutoFillFromLast(e.target.checked); }}
+                                                color="primary"
+                                            />
+                                        }
+                                        label={
+                                            <Typography variant="caption" color="text.secondary">
+                                                {t('journal.autoFillLast')}
+                                            </Typography>
+                                        }
+                                        sx={{ mr: 0 }}
+                                    />
+                                </Tooltip>
+                            </Stack>
+
+                            <Stack spacing={1.5}>
+                                {/* Highlighted Today's Active Program Workout (Strength only) */}
+                                {sessionType === 'strength' && scheduledProgramInfo && (
+                                    <Paper
+                                        variant="outlined"
+                                        sx={{
+                                            borderColor: (theme) => alpha(theme.palette.primary.main, 0.5),
+                                            bgcolor: (theme) => alpha(theme.palette.primary.main, theme.palette.mode === 'dark' ? 0.12 : 0.05),
+                                            overflow: 'hidden',
+                                        }}
+                                    >
+                                        <ListItemButton
+                                            onClick={() => { handleCompleteSetup(scheduledProgramInfo.template.id); }}
+                                            sx={{ py: 1.75, px: 2 }}
+                                        >
+                                            <ListItemIcon sx={{ minWidth: 38 }}>
+                                                <FitnessCenterIcon color="primary" />
+                                            </ListItemIcon>
+                                            <ListItemText
+                                                primary={
+                                                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', mb: 0.25 }}>
+                                                        <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
+                                                            {scheduledProgramInfo.template.name}
+                                                        </Typography>
+                                                        <Chip
+                                                            size="small"
+                                                            color="primary"
+                                                            label={`${t('journal.todaysProgramWorkout')} · ${t('programs.day')} ${String(scheduledProgramInfo.dayNumber)}`}
+                                                        />
+                                                    </Stack>
+                                                }
+                                                secondary={
+                                                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                                                        {t('journal.exercisesCount', { count: scheduledProgramInfo.template.exercises.length })}
+                                                        {' · '}
+                                                        {getTemplatePreview(scheduledProgramInfo.template)}
+                                                    </Typography>
+                                                }
+                                            />
+                                            <ChevronRightIcon color="primary" />
+                                        </ListItemButton>
+                                    </Paper>
+                                )}
+
+                                {/* Empty / Freestyle Workout Card */}
+                                <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
+                                    <ListItemButton
+                                        onClick={() => { handleCompleteSetup(''); }}
+                                        sx={{ py: 1.5, px: 2 }}
+                                    >
+                                        <ListItemIcon sx={{ minWidth: 38 }}>
+                                            {sessionType === 'flexibility' ? (
+                                                <SelfImprovementIcon color="primary" />
+                                            ) : (
+                                                <AddCircleOutlineIcon color="primary" />
+                                            )}
+                                        </ListItemIcon>
+                                        <ListItemText
+                                            primary={
+                                                <Typography variant="subtitle1">
+                                                    {t('journal.freestyleWorkout')}
+                                                </Typography>
+                                            }
+                                            secondary={t('journal.freestyleWorkoutDesc')}
+                                        />
+                                        <ChevronRightIcon color="action" />
+                                    </ListItemButton>
+                                </Paper>
+
+                                {/* User's Saved Templates List */}
+                                {otherTemplates.length > 0 && (
+                                    <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
+                                        <List disablePadding>
+                                            {otherTemplates.map((tpl, idx) => (
+                                                <ListItem key={tpl.id} disablePadding divider={idx < otherTemplates.length - 1}>
+                                                    <ListItemButton
+                                                        onClick={() => { handleCompleteSetup(tpl.id); }}
+                                                        sx={{ py: 1.5, px: 2 }}
+                                                    >
+                                                        <ListItemIcon sx={{ minWidth: 38 }}>
+                                                            {tpl.isFavorite ? (
+                                                                <StarIcon color="warning" fontSize="small" />
+                                                            ) : (
+                                                                <DescriptionIcon color="action" fontSize="small" />
+                                                            )}
+                                                        </ListItemIcon>
+                                                        <ListItemText
+                                                            primary={
+                                                                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                                                                    <Typography variant="body1" sx={{ fontWeight: 500 }}>
+                                                                        {tpl.name}
+                                                                    </Typography>
+                                                                    <Typography variant="caption" color="text.secondary">
+                                                                        ({t('journal.exercisesCount', { count: tpl.exercises.length })})
+                                                                    </Typography>
+                                                                </Stack>
+                                                            }
+                                                            secondary={
+                                                                <Typography
+                                                                    variant="caption"
+                                                                    color="text.secondary"
+                                                                    sx={{
+                                                                        display: 'block',
+                                                                        overflow: 'hidden',
+                                                                        textOverflow: 'ellipsis',
+                                                                        whiteSpace: 'nowrap',
+                                                                    }}
+                                                                >
+                                                                    {getTemplatePreview(tpl)}
+                                                                </Typography>
+                                                            }
+                                                        />
+                                                        <ChevronRightIcon color="action" />
+                                                    </ListItemButton>
+                                                </ListItem>
+                                            ))}
+                                        </List>
+                                    </Paper>
+                                )}
+
+                                {sessionType === 'strength' && templates.length === 0 && (
+                                    <Box sx={{ textAlign: 'center', pt: 1 }}>
+                                        <Button
+                                            component={RouterLink}
+                                            to="/routines/library"
+                                            size="small"
+                                            color="primary"
+                                        >
+                                            {t('programs.browseLibrary', { defaultValue: 'Browse Program Library' })}
+                                        </Button>
+                                    </Box>
+                                )}
+                            </Stack>
+                        </>
+                    )}
                 </Paper>
             </Container>
         );
     }
 
     // =========================================================================
-    // STAGE 2: Active Workout Logging (Compact Top Bar + Exercises + Bottom Details)
+    // STAGE 2: Active Workout Logging (Type-Aware UI)
     // =========================================================================
+    const isExerciseBased = sessionType === 'strength' || sessionType === 'flexibility';
+    const stage2HeaderTitle = isEditing
+        ? t('journal.editWorkout')
+        : (title.trim() ? title.trim() : (selectedTemplate?.name ?? t('journal.newWorkout')));
+
     const sessionDetailsSummaryParts: string[] = [];
     if (length !== '') {
         sessionDetailsSummaryParts.push(`${String(length)} ${t('common.unitMin')}`);
@@ -479,7 +653,7 @@ const WorkoutForm = () => {
             }}
         >
             <PageHeader
-                title={isEditing ? t('journal.editWorkout') : (selectedTemplate?.name ?? t('journal.newWorkout'))}
+                title={stage2HeaderTitle}
                 onBack={() => { void navigate(isEditing ? `/journal/${id ?? ''}` : '/journal'); }}
             />
 
@@ -488,10 +662,10 @@ const WorkoutForm = () => {
 
             <form id="active-workout-form" onSubmit={(e) => { void handleSubmit(e); }}>
                 <Stack spacing={2.5}>
-                    {/* 1. Compact Editable Setup Bar (Date, Time, Workout Type, Active Template & Auto-Fill) */}
+                    {/* 1. Compact Editable Setup Bar */}
                     <Paper variant="subtle" sx={{ p: { xs: 1.5, sm: 2 } }}>
                         <Grid container spacing={1.5} sx={{ alignItems: 'center' }}>
-                            <Grid size={{ xs: 6, sm: 4, md: 2.5 }}>
+                            <Grid size={{ xs: 6, sm: 4, md: isExerciseBased ? 2.5 : 4 }}>
                                 <TextField
                                     id="workout-date"
                                     label={t('journal.date')}
@@ -504,7 +678,7 @@ const WorkoutForm = () => {
                                     slotProps={{ inputLabel: { shrink: true } }}
                                 />
                             </Grid>
-                            <Grid size={{ xs: 6, sm: 4, md: 2 }}>
+                            <Grid size={{ xs: 6, sm: 4, md: isExerciseBased ? 2 : 4 }}>
                                 <TextField
                                     id="workout-time"
                                     label={t('journal.time')}
@@ -516,7 +690,7 @@ const WorkoutForm = () => {
                                     slotProps={{ inputLabel: { shrink: true } }}
                                 />
                             </Grid>
-                            <Grid size={{ xs: 12, sm: 4, md: 2.5 }}>
+                            <Grid size={{ xs: 12, sm: 4, md: isExerciseBased ? 2.5 : 4 }}>
                                 <TextField
                                     id="workout-type"
                                     select
@@ -533,58 +707,123 @@ const WorkoutForm = () => {
                                     ))}
                                 </TextField>
                             </Grid>
-                            <Grid size={{ xs: 12, md: 5 }}>
-                                <Stack
-                                    direction="row"
-                                    spacing={1}
-                                    sx={{
-                                        alignItems: 'center',
-                                        justifyContent: { xs: 'space-between', md: 'flex-end' },
-                                        flexWrap: 'wrap',
-                                    }}
-                                >
-                                    <Button
-                                        size="small"
-                                        variant="outlined"
-                                        color="primary"
-                                        startIcon={<SwapHorizIcon fontSize="small" />}
-                                        onClick={() => {
-                                            setPendingTemplateId(null);
-                                            setIsTemplatePickerOpen(true);
+                            {isExerciseBased && (
+                                <Grid size={{ xs: 12, md: 5 }}>
+                                    <Stack
+                                        direction="row"
+                                        spacing={1}
+                                        sx={{
+                                            alignItems: 'center',
+                                            justifyContent: { xs: 'space-between', md: 'flex-end' },
+                                            flexWrap: 'wrap',
                                         }}
-                                        sx={{ maxWidth: '100%' }}
                                     >
-                                        <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                            {selectedTemplate ? selectedTemplate.name : t('journal.freestyleWorkout')}
-                                        </Box>
-                                    </Button>
+                                        <Button
+                                            size="small"
+                                            variant="outlined"
+                                            color="primary"
+                                            startIcon={<SwapHorizIcon fontSize="small" />}
+                                            onClick={() => {
+                                                setPendingTemplateId(null);
+                                                setIsTemplatePickerOpen(true);
+                                            }}
+                                            sx={{ maxWidth: '100%' }}
+                                        >
+                                            <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                                {selectedTemplate ? selectedTemplate.name : t('journal.freestyleWorkout')}
+                                            </Box>
+                                        </Button>
 
-                                    <Tooltip title={t('journal.autoFillTooltip')} arrow>
-                                        <FormControlLabel
-                                            control={
-                                                <Switch
-                                                    id="workout-autofill"
-                                                    size="small"
-                                                    checked={autoFillFromLast}
-                                                    onChange={(e) => { setAutoFillFromLast(e.target.checked); }}
-                                                    color="primary"
-                                                />
-                                            }
-                                            label={
-                                                <Typography variant="caption" color="text.secondary">
-                                                    {t('journal.autoFillLast')}
-                                                </Typography>
-                                            }
-                                            sx={{ mr: 0 }}
-                                        />
-                                    </Tooltip>
-                                </Stack>
-                            </Grid>
+                                        <Tooltip title={t('journal.autoFillTooltip')} arrow>
+                                            <FormControlLabel
+                                                control={
+                                                    <Switch
+                                                        id="workout-autofill"
+                                                        size="small"
+                                                        checked={autoFillFromLast}
+                                                        onChange={(e) => { setAutoFillFromLast(e.target.checked); }}
+                                                        color="primary"
+                                                    />
+                                                }
+                                                label={
+                                                    <Typography variant="caption" color="text.secondary">
+                                                        {t('journal.autoFillLast')}
+                                                    </Typography>
+                                                }
+                                                sx={{ mr: 0 }}
+                                            />
+                                        </Tooltip>
+                                    </Stack>
+                                </Grid>
+                            )}
                         </Grid>
                     </Paper>
 
-                    {/* 2. Exercises & Sets */}
-                    <Paper sx={{ p: { xs: 1.5, sm: 3 } }}>
+                    {/* 2. Type-Specific Main Body */}
+                    {sessionType === 'cardio' ? (
+                        <CardioWorkoutSection
+                            title={title}
+                            onTitleChange={setTitle}
+                            cardioExercises={cardioExercises}
+                            cardioExerciseId={cardioExerciseId}
+                            onCardioExerciseChange={(ex) => {
+                                setCardioExerciseId(ex?.id ?? '');
+                                if (ex && !title.trim()) {
+                                    setTitle(ex.name);
+                                }
+                            }}
+                            length={length}
+                            onLengthChange={setLength}
+                            distanceKm={distanceKm}
+                            onDistanceKmChange={setDistanceKm}
+                            avgPulse={avgPulse}
+                            onAvgPulseChange={setAvgPulse}
+                            maxPulse={maxPulse}
+                            onMaxPulseChange={setMaxPulse}
+                            elevationM={elevationM}
+                            onElevationMChange={setElevationM}
+                            calories={calories}
+                            onCaloriesChange={setCalories}
+                            intensity={intensity}
+                            onIntensityChange={setIntensity}
+                            localComment={localComment}
+                            onLocalCommentChange={setLocalComment}
+                            isEditing={isEditing}
+                            showTimer={showTimer}
+                            elapsedMinutes={elapsedMinutes}
+                        />
+                    ) : sessionType === 'other' ? (
+                        <OtherWorkoutSection
+                            title={title}
+                            onTitleChange={setTitle}
+                            length={length}
+                            onLengthChange={setLength}
+                            distanceKm={distanceKm}
+                            onDistanceKmChange={setDistanceKm}
+                            avgPulse={avgPulse}
+                            onAvgPulseChange={setAvgPulse}
+                            maxPulse={maxPulse}
+                            onMaxPulseChange={setMaxPulse}
+                            elevationM={elevationM}
+                            onElevationMChange={setElevationM}
+                            calories={calories}
+                            onCaloriesChange={setCalories}
+                            intensity={intensity}
+                            onIntensityChange={setIntensity}
+                            customMetrics={customMetrics}
+                            onAddCustomMetric={handleAddCustomMetric}
+                            onUpdateCustomMetric={handleUpdateCustomMetric}
+                            onRemoveCustomMetric={handleRemoveCustomMetric}
+                            localComment={localComment}
+                            onLocalCommentChange={setLocalComment}
+                            isEditing={isEditing}
+                            showTimer={showTimer}
+                            elapsedMinutes={elapsedMinutes}
+                        />
+                    ) : (
+                        <>
+                            {/* Strength & Mobility: Exercises & Sets */}
+                            <Paper sx={{ p: { xs: 1.5, sm: 3 } }}>
                         <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
                             <Typography variant="h6">
                                 {t('journal.exercisesAndSets')}
@@ -701,6 +940,7 @@ const WorkoutForm = () => {
                                                     key={se.exerciseId}
                                                     sessionExercise={se}
                                                     exercise={exercise}
+                                                    sessionType={sessionType}
                                                     onRemoveExercise={handleRemoveExercise}
                                                     onAddSet={handleAddSet}
                                                     onUpdateSet={handleUpdateSet}
@@ -728,6 +968,7 @@ const WorkoutForm = () => {
                                     key={se.exerciseId}
                                     sessionExercise={se}
                                     exercise={exercise}
+                                    sessionType={sessionType}
                                     onRemoveExercise={handleRemoveExercise}
                                     onAddSet={handleAddSet}
                                     onUpdateSet={handleUpdateSet}
@@ -831,6 +1072,8 @@ const WorkoutForm = () => {
                             </Grid>
                         </AccordionDetails>
                     </Accordion>
+                        </>
+                    )}
 
                     {/* 4A. Desktop Action Bar (md+) */}
                     <Box
@@ -902,7 +1145,7 @@ const WorkoutForm = () => {
                             </Typography>
                         </Box>
                     )}
-                    {setProgress.total > 0 && (
+                    {isExerciseBased && setProgress.total > 0 && (
                         <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
                             {t('journal.setsCompleted', { done: setProgress.done, total: setProgress.total })}
                         </Typography>

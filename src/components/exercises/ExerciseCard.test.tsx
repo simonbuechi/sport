@@ -33,7 +33,7 @@ describe('ExerciseCard', () => {
     );
 
     expect(screen.getByText('Bench Press')).toBeInTheDocument();
-    expect(screen.getByText('strength')).toBeInTheDocument();
+    expect(screen.getByText('Strength')).toBeInTheDocument();
     expect(screen.getByText('Chest')).toBeInTheDocument();
     expect(screen.getByText('Barbell')).toBeInTheDocument();
   });

@@ -16,6 +16,7 @@ import { useExercises } from '../context/ExercisesContext';
 import { useWorkouts } from '../context/WorkoutsContext';
 import { summarizeExerciseSets } from '../utils/fitness';
 import { formatWeight, formatCount, parseLocalDate } from '../utils/format';
+import { formatDurationSeconds, formatPacePerKm } from '../utils/cardioUtils';
 import PageHeader from '../components/common/PageHeader';
 import PageLoader from '../components/common/PageLoader';
 import EmptyState from '../components/common/EmptyState';
@@ -64,8 +65,31 @@ const ExerciseHistory = () => {
                         <TableBody>
                             {workouts.map(workout => {
                                 const exerciseData = workout.exercises.find(ex => ex.exerciseId === id);
-                                if (!exerciseData) return null;
-                                const { totalReps, totalVolume, max1RM } = summarizeExerciseSets(exerciseData.sets);
+                                const isCardioRow = exercise.type === 'cardio' || workout.sessionType === 'cardio';
+                                const isMobilityRow = exercise.type === 'flexibility' || workout.sessionType === 'flexibility';
+
+                                let summaryText = '';
+                                if (isCardioRow && !exerciseData) {
+                                    const parts: string[] = [];
+                                    if (workout.length !== undefined) parts.push(`${String(workout.length)} ${t('common.unitMin')}`);
+                                    if (workout.cardio?.distanceKm !== undefined) parts.push(`${String(workout.cardio.distanceKm)} ${t('journal.unitKm')}`);
+                                    const pace = formatPacePerKm(workout.length, workout.cardio?.distanceKm);
+                                    if (pace) parts.push(pace);
+                                    summaryText = parts.join(' • ') || (workout.title ?? t('journal.workout'));
+                                } else if (exerciseData && isMobilityRow) {
+                                    const totalHold = exerciseData.sets.reduce((acc, s) => acc + (s.durationSeconds ?? 0), 0);
+                                    const { totalReps } = summarizeExerciseSets(exerciseData.sets);
+                                    const parts: string[] = [];
+                                    if (totalHold > 0) parts.push(`${t('journal.totalHoldTime')}: ${formatDurationSeconds(totalHold)}`);
+                                    if (totalReps > 0) parts.push(`${t('journal.reps')}: ${formatCount(totalReps)}`);
+                                    parts.push(t('journal.setsCount', { count: exerciseData.sets.length }));
+                                    summaryText = parts.join(' • ');
+                                } else if (exerciseData) {
+                                    const { totalReps, totalVolume, max1RM } = summarizeExerciseSets(exerciseData.sets);
+                                    summaryText = `1RM: ${formatWeight(Math.round(max1RM))}kg, ${t('journal.reps')}: ${formatCount(totalReps)}, ${t('journal.volume')}: ${formatWeight(totalVolume)}kg`;
+                                } else {
+                                    return null;
+                                }
 
                                 return (
                                     <TableRow
@@ -87,7 +111,7 @@ const ExerciseHistory = () => {
                                         </TableCell>
                                         <TableCell sx={{ verticalAlign: 'middle', py: 1.5 }}>
                                             <Typography variant="body2">
-                                                1RM: {formatWeight(Math.round(max1RM))}kg, {t('journal.reps')}: {formatCount(totalReps)}, {t('journal.volume')}: {formatWeight(totalVolume)}kg
+                                                {summaryText}
                                             </Typography>
                                         </TableCell>
                                         <TableCell align="right" sx={{ verticalAlign: 'middle' }}>

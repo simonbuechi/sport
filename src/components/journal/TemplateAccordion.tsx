@@ -184,9 +184,13 @@ const TemplateAccordion = ({
                     <Box sx={{ mt: 1, display: 'flex', flexWrap: 'wrap', gap: 1 }}>
                         {ex.sets.map((set, sIdx) => {
                             const exertionTag = isExertionEnabled ? formatExertionLabel(set, exertionMode) : '';
-                            const baseLabel = set.weight != null
-                                ? `${String(set.weight)}kg × ${String(set.reps ?? 0)}`
-                                : `${String(set.reps ?? 0)} ${t('journal.reps', { defaultValue: 'Reps' })}`;
+                            const baseLabel = set.durationSeconds != null
+                                ? (set.reps != null
+                                    ? `${String(set.durationSeconds)}${t('journal.unitSec')} × ${String(set.reps)}`
+                                    : `${String(set.durationSeconds)}${t('journal.unitSec')}`)
+                                : set.weight != null
+                                    ? `${String(set.weight)}kg × ${String(set.reps ?? 0)}`
+                                    : `${String(set.reps ?? 0)} ${t('journal.reps', { defaultValue: 'Reps' })}`;
                             const label = `${baseLabel}${exertionTag ? ` ${exertionTag}` : ''}`;
                             return (
                                 <Chip
@@ -341,6 +345,15 @@ const TemplateAccordion = ({
                             {template.name}
                             {template.isArchived && ` (${t('templates.archived', { defaultValue: 'Archived' })})`}
                         </Typography>
+                        {template.sessionType && template.sessionType !== 'strength' && (
+                            <Chip
+                                size="small"
+                                label={t(`exerciseTypes.${template.sessionType}`, { defaultValue: template.sessionType })}
+                                variant="outlined"
+                                color="secondary"
+                                sx={{ height: 20, fontSize: '0.72rem' }}
+                            />
+                        )}
                     </Stack>
                     <Typography variant="body2" sx={{ color: 'text.secondary' }} noWrap>
                         {t('journal.exercisesCount', { count: template.exercises.length })}

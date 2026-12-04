@@ -4,6 +4,7 @@ import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import Grid from '@mui/material/Grid';
 import IconButton from '@mui/material/IconButton';
+import Tooltip from '@mui/material/Tooltip';
 import KeyboardArrowLeft from '@mui/icons-material/KeyboardArrowLeft';
 import KeyboardArrowRight from '@mui/icons-material/KeyboardArrowRight';
 import { alpha } from '@mui/material/styles';
@@ -13,7 +14,7 @@ import { useTranslation } from 'react-i18next';
 
 const CalendarWidget = () => {
     const { entries } = useWorkouts();
-    const { i18n } = useTranslation();
+    const { t, i18n } = useTranslation();
     const lang = i18n.language || 'en';
     const today = new Date();
     const [viewDate, setViewDate] = useState(new Date(today.getFullYear(), today.getMonth(), 1));
@@ -28,10 +29,19 @@ const CalendarWidget = () => {
     // Normalize to Monday start: 0=Mon, 1=Tue, ..., 6=Sun
     const firstDayAdjusted = firstDayOfMonth === 0 ? 6 : firstDayOfMonth - 1;
 
-    const activeDates = useMemo(() => new Set(entries.map(e => {
-        // e.date is YYYY-MM-DD
-        return e.date.split('T')[0];
-    })), [entries]);
+    const workoutsByDate = useMemo(() => {
+        const map = new Map<string, string[]>();
+        for (const e of entries) {
+            const key = e.date.split('T')[0];
+            const label = e.title?.trim()
+                ? e.title.trim()
+                : t(`exerciseTypes.${e.sessionType ?? 'strength'}`, { defaultValue: e.sessionType ?? 'strength' });
+            const existing = map.get(key) ?? [];
+            existing.push(label);
+            map.set(key, existing);
+        }
+        return map;
+    }, [entries, t]);
 
     const days = [];
     // Padding for first day
@@ -43,10 +53,11 @@ const CalendarWidget = () => {
     for (let day = 1; day <= daysInMonth; day++) {
         const dayStr = String(day).padStart(2, '0');
         const fullDateStr = `${String(viewDate.getFullYear())}-${monthStr}-${dayStr}`;
-        const hasWorkout = activeDates.has(fullDateStr);
+        const dayWorkouts = workoutsByDate.get(fullDateStr);
+        const hasWorkout = Boolean(dayWorkouts && dayWorkouts.length > 0);
         const isToday = today.getDate() === day && today.getMonth() === viewDate.getMonth() && today.getFullYear() === viewDate.getFullYear();
 
-        days.push(
+        const dayCell = (
             <Box
                 key={day}
                 sx={{
@@ -70,6 +81,14 @@ const CalendarWidget = () => {
             >
                 {day}
             </Box>
+        );
+
+        days.push(
+            dayWorkouts ? (
+                <Tooltip key={day} title={dayWorkouts.join(' · ')} arrow>
+                    {dayCell}
+                </Tooltip>
+            ) : dayCell
         );
     }
 

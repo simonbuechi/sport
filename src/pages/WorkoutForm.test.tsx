@@ -20,6 +20,7 @@ const mockAdvanceActiveDay = vi.fn();
 const mockExercises: Exercise[] = [
     { id: 'ex-bench', name: 'Bench Press', type: 'strength', bodypart: 'Chest', category: 'Barbell', aliases: [] },
     { id: 'ex-row', name: 'Barbell Row', type: 'strength', bodypart: 'Back', category: 'Barbell', aliases: [] },
+    { id: 'outdoor-running', name_url: 'outdoor-running', name: 'Outdoor Running', type: 'cardio', bodypart: 'Legs', category: 'Bodyweight', aliases: [] },
 ];
 
 const mockTemplates: TrainingTemplate[] = [
@@ -187,5 +188,77 @@ describe('WorkoutForm 2-stage flow', () => {
         for (const persistedSet of savedPayload.exercises[0].sets) {
             expect('completed' in persistedSet).toBe(false);
         }
+    });
+
+    it('supports Cardio workout setup, live pace calculation, and saves cardio metrics payload', async () => {
+        renderWorkoutForm('/journal/new');
+
+        expect(await screen.findByText('When & What are you training?')).toBeInTheDocument();
+
+        // Switch Workout Type to Cardio
+        fireEvent.mouseDown(screen.getByLabelText(/Workout Type/i));
+        fireEvent.click(await screen.findByRole('option', { name: 'Cardio' }));
+
+        expect(await screen.findByText('Choose a cardio activity')).toBeInTheDocument();
+        fireEvent.click(screen.getByText('Running'));
+
+        expect(await screen.findByText('Cardio Metrics')).toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText(/Duration \(min\)/i), { target: { value: '50' } });
+        fireEvent.change(screen.getByLabelText(/Distance \(km\)/i), { target: { value: '10' } });
+
+        expect(screen.getByText(/Avg Pace: 5:00 \/km/i)).toBeInTheDocument();
+
+        const finishButtons = screen.getAllByRole('button', { name: /Finish Workout/i });
+        fireEvent.click(finishButtons[0]);
+
+        await waitFor(() => {
+            expect(mockCreateWorkout).toHaveBeenCalledTimes(1);
+        });
+
+        const [, savedPayload] = mockCreateWorkout.mock.calls[0];
+        expect(savedPayload.sessionType).toBe('cardio');
+        expect(savedPayload.title).toBe('Running');
+        expect(savedPayload.length).toBe(50);
+        expect(savedPayload.cardio).toEqual({ activity: 'running', distanceKm: 10 });
+        expect(savedPayload.exerciseIds).toEqual(['outdoor-running']);
+        expect(savedPayload.exercises).toEqual([]);
+    });
+
+    it('supports flexible Other workout with custom fields and saves customMetrics payload', async () => {
+        renderWorkoutForm('/journal/new');
+
+        expect(await screen.findByText('When & What are you training?')).toBeInTheDocument();
+
+        // Switch Workout Type to Other
+        fireEvent.mouseDown(screen.getByLabelText(/Workout Type/i));
+        fireEvent.click(await screen.findByRole('option', { name: 'Other' }));
+
+        fireEvent.change(screen.getByLabelText(/Activity Title/i), { target: { value: 'Bouldering' } });
+        fireEvent.click(screen.getByRole('button', { name: /Start Workout/i }));
+
+        expect(await screen.findByText('Custom Fields')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /Add Custom Field/i }));
+
+        fireEvent.change(screen.getByLabelText('Label'), { target: { value: 'Routes climbed' } });
+        fireEvent.change(screen.getByLabelText('Value'), { target: { value: '14' } });
+        fireEvent.change(screen.getByLabelText('Unit (opt.)'), { target: { value: 'routes' } });
+
+        const finishButtons = screen.getAllByRole('button', { name: /Finish Workout/i });
+        fireEvent.click(finishButtons[0]);
+
+        await waitFor(() => {
+            expect(mockCreateWorkout).toHaveBeenCalledTimes(1);
+        });
+
+        const [, savedPayload] = mockCreateWorkout.mock.calls[0];
+        expect(savedPayload.sessionType).toBe('other');
+        expect(savedPayload.title).toBe('Bouldering');
+        expect(savedPayload.exercises).toEqual([]);
+        expect(savedPayload.customMetrics).toHaveLength(1);
+        expect(savedPayload.customMetrics?.[0]).toMatchObject({
+            label: 'Routes climbed',
+            value: '14',
+            unit: 'routes',
+        });
     });
 });
